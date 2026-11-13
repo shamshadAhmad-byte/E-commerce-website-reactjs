@@ -5,7 +5,7 @@ const adminAuth=async(req,res,next)=>{
         if(!token){
             return res.json({success: false, message: "Access denied. No token provided."});
         }
-        const decode=jwt.verify(token,process.env.JWT_SECRET_KEY);
+        const decode=jwt.verify(token,process.env.JWT_SECRET);
         if(decode.data!==process.env.ADMIN_EMAIL+process.env.ADMIN_PASSWORD){
             return res.json({success: false, message: "Access denied. Invalid token."});
         }

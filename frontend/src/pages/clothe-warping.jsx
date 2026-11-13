@@ -1,4 +1,4 @@
-import React, { useState, useContext, useEffect, useCallback, useMemo } from "react";
+import { useState, useContext, useEffect, useCallback, useMemo } from "react";
 import axios from "axios";
 import { ShopContext } from "../contextStore/ShopContext";
 
@@ -85,13 +85,14 @@ function ClotheWarping() {
       setError("Failed to process person image");
     }
   }, [blobToBase64]);
+
   const handleUpload = useCallback(async () => {
     if (!personBase64) {
       setError("Please select a person image");
       return;
     }
     if (!clotheBase64) {
-      setError("Please select a clothing item first");
+      setError("Please select a clothing item first from product page or catalog");
       return;
     }
 
@@ -124,26 +125,33 @@ function ClotheWarping() {
     }
   }, [personBase64, clotheBase64, url, token]);
 
-  // Memoize button disabled state
   const isButtonDisabled = useMemo(() => 
     loading || !personBase64 || !clotheBase64,
     [loading, personBase64, clotheBase64]
   );
 
   return (
-    <div className="container mx-auto px-4 py-8">
-      <h1 className="text-3xl font-bold text-center mb-8">Virtual Try-On</h1>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <div className="text-center mb-8">
+        <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">
+          Virtual Try-On (AI Fitting)
+        </h1>
+        <p className="text-sm text-gray-500 mt-2 max-w-lg mx-auto">
+          Upload your photo and select any garment from our catalog to preview how it fits on you!
+        </p>
+      </div>
       
       {error && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
+        <div className="max-w-xl mx-auto bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl mb-6 text-sm text-center">
           {error}
         </div>
       )}
 
-      <div className="w-full flex flex-col md:flex-row gap-4 justify-center items-start">
-        <div className="flex flex-col items-center">
-          <h3 className="text-lg font-semibold mb-2">Person Image</h3>
-          <div className="w-64 h-80 border-2 border-dashed border-gray-300 rounded-lg overflow-hidden mb-2">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 justify-items-center items-start">
+        {/* Person Image Upload */}
+        <div className="w-full max-w-[280px] flex flex-col items-center">
+          <h3 className="text-base font-semibold text-gray-800 mb-2">1. Your Photo</h3>
+          <div className="w-full aspect-[3/4] border-2 border-dashed border-gray-300 rounded-2xl overflow-hidden mb-3 bg-gray-50 flex items-center justify-center shadow-inner">
             {personPreview ? (
               <img
                 src={personPreview}
@@ -151,54 +159,53 @@ function ClotheWarping() {
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-gray-400">
-                No image selected
+              <div className="text-center p-4 text-gray-400 text-xs">
+                Click Browse below to upload a front-facing photo
               </div>
             )}
           </div>
           <input
             type="file"
             onChange={handlePersonImageChange}
-            className="mb-2 text-sm"
+            className="w-full text-xs text-gray-500 file:mr-2 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
             accept="image/*"
           />
         </div>
 
         {/* Clothe Preview */}
-        <div className="flex flex-col items-center">
-          <h3 className="text-lg font-semibold mb-2">Selected Clothing</h3>
-          <div className="w-64 h-80 border-2 border-gray-300 rounded-lg overflow-hidden mb-2">
+        <div className="w-full max-w-[280px] flex flex-col items-center">
+          <h3 className="text-base font-semibold text-gray-800 mb-2">2. Selected Garment</h3>
+          <div className="w-full aspect-[3/4] border border-gray-200 rounded-2xl overflow-hidden mb-3 bg-gray-50 flex items-center justify-center shadow-inner">
             {selectClothe ? (
-              <img src={selectClothe} alt="Selected clothing" className="w-full h-full object-cover" />
+              <img
+                src={selectClothe}
+                alt="Selected clothing"
+                className="w-full h-full object-contain p-2"
+              />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-gray-400">
-                No clothing selected
+              <div className="text-center p-4 text-gray-400 text-xs">
+                Go to any product page and click &quot;Use for Try-On&quot; to pick clothing!
               </div>
             )}
           </div>
           <button
+            type="button"
             onClick={handleUpload}
             disabled={isButtonDisabled}
-            className={`px-6 py-2 rounded font-semibold transition ${
+            className={`w-full py-2.5 px-4 rounded-xl font-medium text-sm transition shadow ${
               isButtonDisabled
-                ? "bg-gray-400 cursor-not-allowed"
-                : "bg-blue-500 hover:bg-blue-600 active:bg-blue-700"
-            } text-white`}
+                ? "bg-gray-200 text-gray-400 cursor-not-allowed"
+                : "bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white"
+            }`}
           >
-            {loading ? (
-              <span className="flex items-center gap-2">
-                <span className="animate-spin">⏳</span> Processing...
-              </span>
-            ) : (
-              "Generate Try-On"
-            )}
+            {loading ? "Generating with AI..." : "Generate Virtual Try-On"}
           </button>
         </div>
 
         {/* Result Image */}
-        <div className="flex flex-col items-center">
-          <h3 className="text-lg font-semibold mb-2">Result</h3>
-          <div className="w-64 h-80 border-2 border-gray-300 rounded-lg overflow-hidden mb-2">
+        <div className="w-full max-w-[280px] flex flex-col items-center">
+          <h3 className="text-base font-semibold text-gray-800 mb-2">3. Try-On Result</h3>
+          <div className="w-full aspect-[3/4] border-2 border-gray-200 rounded-2xl overflow-hidden mb-3 bg-gray-50 flex items-center justify-center shadow-inner">
             {resultImage ? (
               <img
                 src={resultImage}
@@ -206,8 +213,8 @@ function ClotheWarping() {
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-gray-400">
-                {loading ? "Generating..." : "Result will appear here"}
+              <div className="text-center p-4 text-gray-400 text-xs">
+                {loading ? "Processing your fitting..." : "AI generated result will appear here"}
               </div>
             )}
           </div>

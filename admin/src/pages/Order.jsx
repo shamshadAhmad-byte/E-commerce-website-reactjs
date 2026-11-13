@@ -1,44 +1,50 @@
-import React from "react";
 import axios from "axios";
-import { url,url1 } from "../admin_assets/assets";
-import { useState } from "react";
-import { useEffect } from "react";
+import { url, url1 } from "../admin_assets/assets";
+import { useState, useEffect, useCallback } from "react";
+import { getImageUrl } from "../utils/imageHelper";
+import { toast } from "react-toastify";
+
 function Order() {
   const [orderData, setOrderData] = useState([]);
-  const getOrderData = async () => {
+  const [loading, setLoading] = useState(true);
+
+  const getOrderData = useCallback(async () => {
     try {
+      setLoading(true);
       const token = localStorage.getItem("token");
       if (token) {
-        const response = await axios.get(
-          `${url}/api/order/listorders`,
-          { headers: { token } }
-        );
-        if (response.data.orders) {
-          setOrderData(response.data.orders);
+        const response = await axios.get(`${url}/api/order/listorders`, {
+          headers: { token },
+        });
+        if (response.data && response.data.orders) {
           const temp = [];
           response.data.orders.forEach((order) => {
-            const itemInfo = structuredClone(order);
-            order.items.forEach((item) => {
-              itemInfo.image = item.image[0];
-              itemInfo.name = item.name;
-              itemInfo.size = item.size;
-              itemInfo.quantity = item.quantity;
-              itemInfo.price = item.price;
-              itemInfo.itemId = item._id;
-              temp.push(itemInfo);
-            });
+            if (Array.isArray(order.items)) {
+              order.items.forEach((item) => {
+                const itemInfo = structuredClone(order);
+                itemInfo.image = item.image?.[0] || item.image || "";
+                itemInfo.name = item.name;
+                itemInfo.size = item.size;
+                itemInfo.quantity = item.quantity;
+                itemInfo.price = item.price;
+                temp.push(itemInfo);
+              });
+            }
           });
-          setOrderData(temp);
+          setOrderData(temp.reverse());
         } else {
-          alert(response.data.message);
+          toast.error(response.data?.message || "Failed to load orders");
         }
       }
     } catch (error) {
-      console.log(error);
+      console.error("Get orders error:", error);
+      toast.error("Error loading orders");
+    } finally {
+      setLoading(false);
     }
-  };
-  const updateStatus = async (status, orderId, itemId) => {
-    console.log(orderId);
+  }, []);
+
+  const updateStatus = async (status, orderId) => {
     try {
       const token = localStorage.getItem("token");
       const response = await axios.post(
@@ -46,63 +52,127 @@ function Order() {
         { orderId, status },
         { headers: { token } }
       );
-      if (!response.data.success) {
-        alert(response.data.message);
+      if (response.data && response.data.success) {
+        toast.success(`Status updated to: ${status}`);
+        getOrderData();
+      } else {
+        toast.error(response.data?.message || "Failed to update status");
       }
     } catch (error) {
-      console.log(error);
+      console.error("Update status error:", error);
+      toast.error("Error updating order status");
     }
   };
+
   useEffect(() => {
     getOrderData();
-  }, []);
+  }, [getOrderData]);
+
   return (
-    <div className="flex flex-col gap-2">
-      {orderData.map((order, index) => {
-        return (
-          <div
-            className="flex flex-row mx-3 border-black border-[2px] w-[1280px] ml-2 px-3 py-1 justify-between"
-            key={index}
-          >
-            <img
-              src={`${url1}/images/${order.image}`}
-              className="w-[100px] h-[150px] object-cover self-center"
-            />
-            <div className="flex flex-col gap-1">
-              <p>{order.name}</p>
-              <p>size: {order.size}</p>
-              <p>quantity :{order.quantity}</p>
-              <p>{new Date().toDateString()}</p>
-              <p>{order.paymentMethod}</p>
-              <p>{order.payment ? "payment" : "pending"}</p>
-            </div>
-            <div className="flex flex-col gap-1">
-              <p>
-                {order.address.firstname} {order.address.lastname}
-              </p>
-              <p>{order.address.email}</p>
-              <p>
-                {order.address.street},{order.address.city},
-                {order.address.state},{order.address.zipcode},
-                {order.address.country}
-              </p>
-              <p>{order.address.phone}</p>
-            </div>
-            <select
-              className="border-black border-[2px] px-3 py-[6px] self-center text-[20px] font-[550] rounded-[5px] cursor-pointer"
-              onChange={(e) =>
-                updateStatus(e.target.value, order._id, order.itemId)
-              }
-            >
-              <option value="order placed">order placed</option>
-              <option value="packing">packing</option>
-              <option value="shipped">shipped</option>
-              <option value="out for delivery">out for delivery</option>
-              <option value="deliverd">delivered</option>
-            </select>
-          </div>
-        );
-      })}
+    <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 bg-white border border-gray-200 rounded-2xl shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 mb-6 border-b border-gray-200 gap-2">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-bold text-gray-900">Orders Management</h2>
+          <p className="text-xs sm:text-sm text-gray-500 mt-1">
+            Total Order Items: <span className="font-semibold text-gray-800">{orderData.length}</span>
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={getOrderData}
+          className="self-start sm:self-auto text-xs border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-lg text-gray-700 font-medium transition"
+        >
+          Refresh Orders
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="py-16 text-center text-gray-500">Loading order records...</div>
+      ) : orderData.length === 0 ? (
+        <div className="text-center py-16 bg-gray-50 rounded-xl border border-gray-200">
+          <p className="text-gray-500">No orders placed yet.</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {orderData.map((order, index) => {
+            const imageUrl = getImageUrl(order.image, url1);
+            const dateStr = order.date ? new Date(order.date).toLocaleDateString() : new Date().toLocaleDateString();
+
+            return (
+              <div
+                key={index}
+                className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm hover:shadow-md transition flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6"
+              >
+                {/* Product & Item Details */}
+                <div className="flex items-center gap-4 flex-1">
+                  <div className="w-20 h-24 rounded-lg bg-gray-100 overflow-hidden border border-gray-200 flex-shrink-0">
+                    <img
+                      src={imageUrl}
+                      alt={order.name}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="font-bold text-gray-900 text-sm sm:text-base line-clamp-1">
+                      {order.name}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-gray-600">
+                      <span className="font-bold text-gray-900">₹{order.price}</span>
+                      <span>Qty: {order.quantity}</span>
+                      <span className="bg-gray-100 px-2 py-0.5 rounded font-medium">
+                        Size: {order.size}
+                      </span>
+                    </div>
+                    <div className="text-xs text-gray-400">Date: {dateStr}</div>
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="text-gray-500">Method: {order.paymentMethod}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          order.payment
+                            ? "bg-green-100 text-green-700"
+                            : "bg-amber-100 text-amber-700"
+                        }`}
+                      >
+                        {order.payment ? "Paid" : "Pending"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Customer Address */}
+                {order.address && (
+                  <div className="text-xs sm:text-sm text-gray-600 border-l border-gray-200 pl-4 space-y-1 max-w-xs">
+                    <div className="font-semibold text-gray-900">
+                      {order.address.firstname} {order.address.lastname}
+                    </div>
+                    <div className="text-gray-500 text-xs">{order.address.email}</div>
+                    <div className="text-gray-600 text-xs">
+                      {order.address.street}, {order.address.city}, {order.address.state} - {order.address.zipcode}
+                    </div>
+                    <div className="text-gray-600 text-xs">Phone: {order.address.phone}</div>
+                  </div>
+                )}
+
+                {/* Order Status Controller */}
+                <div className="w-full lg:w-auto flex flex-row lg:flex-col items-center lg:items-end justify-between border-t lg:border-t-0 pt-3 lg:pt-0 gap-3">
+                  <span className="text-xs text-gray-500 font-semibold uppercase">Status:</span>
+                  <select
+                    className="border border-gray-300 bg-white px-3 py-2 text-sm font-medium rounded-lg outline-none focus:border-blue-500 shadow-sm transition cursor-pointer"
+                    value={order.status || "order placed"}
+                    onChange={(e) => updateStatus(e.target.value, order._id)}
+                  >
+                    <option value="order placed">Order Placed</option>
+                    <option value="packing">Packing</option>
+                    <option value="shipped">Shipped</option>
+                    <option value="out for delivery">Out for Delivery</option>
+                    <option value="delivered">Delivered</option>
+                  </select>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

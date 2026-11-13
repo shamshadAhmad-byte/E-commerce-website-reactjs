@@ -53,6 +53,7 @@ const userLogin=async(req,res)=>{
 }
 const userUpdate=async(req,res)=>{
     try {
+        const userId = req.userId;
         if(req.body.name){
             await userModel.findByIdAndUpdate(userId, {name: req.body.name});
         }

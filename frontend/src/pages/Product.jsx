@@ -1,185 +1,207 @@
-import React, { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState, useCallback } from "react";
 import { useParams } from "react-router-dom";
 import { ShopContext } from "../contextStore/ShopContext";
 import RealtedProduct from "../components/RealtedProduct";
+import { getImageUrl } from "../utils/imageHelper";
 
 function Product() {
-  const productId = useParams();
+  const { productId } = useParams();
   const { products, addCartData, currency, url1, setSelectClothe } = useContext(ShopContext);
-  const [productData, setProductData] = useState(false);
-  const [changeImage, setChangeImage] = useState();
+  const [productData, setProductData] = useState(null);
+  const [activeImage, setActiveImage] = useState("");
   const [size, setSize] = useState("");
-  const applyFilter = async () => {
-    products.map((item) => {
-      if (item._id === productId.productId) {
-        setProductData(item);
-        setChangeImage(item.image[0]);
-        return null;
-      }
-    });
-  };
+
+  const applyFilter = useCallback(() => {
+    if (!products || products.length === 0) return;
+    const item = products.find((p) => p._id === productId);
+    if (item) {
+      setProductData(item);
+      const firstImg = Array.isArray(item.image) ? item.image[0] : item.image;
+      setActiveImage(firstImg || "");
+    }
+  }, [products, productId]);
+
   useEffect(() => {
     applyFilter();
-  }, [products, productId]);
-  return productData ? (
-    <>
-      <div className="bg-gray-100">
-        <div className="container mx-auto px-4 py-8">
-          <div className="flex flex-wrap">
-            <div className="w-full md:w-1/2 pl-10 mb-8 flex flex-row">
-              <img
-                src={`${url1}/images/${changeImage}`}
-                alt="Product"
-                className="size-160 rounded-lg shadow-md mb-1 object-cover cursor-pointer"
-                onClick={() => setSelectClothe(`${url1}/images/${changeImage}`)}
-              />
-              <div className="flex flex-col gap-4 py-4 justify-center overflow-x-auto">
-                {productData.image.map((item, index) => {
-                  return (
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [applyFilter]);
+
+  if (!productData) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-16 text-center text-gray-500">
+        Loading product details...
+      </div>
+    );
+  }
+
+  const imagesList = Array.isArray(productData.image)
+    ? productData.image
+    : [productData.image];
+
+  const mainImageUrl = getImageUrl(activeImage, url1);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {/* Product Details Section */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12">
+        {/* Gallery Column */}
+        <div className="flex flex-col-reverse sm:flex-row gap-4">
+          {/* Thumbnails */}
+          {imagesList.length > 1 && (
+            <div className="flex sm:flex-col gap-3 overflow-x-auto sm:overflow-y-auto max-h-[480px] py-1">
+              {imagesList.map((item, index) => {
+                const thumbUrl = getImageUrl(item, url1);
+                const isSelected = item === activeImage;
+                return (
+                  <button
+                    type="button"
+                    key={index}
+                    onClick={() => setActiveImage(item)}
+                    className={`flex-shrink-0 w-16 h-20 sm:w-20 sm:h-24 rounded-lg overflow-hidden border-2 transition ${
+                      isSelected ? "border-blue-600 shadow" : "border-gray-200 opacity-70 hover:opacity-100"
+                    }`}
+                  >
                     <img
-                      src={`${url1}/images/${item}`}
-                      onClick={() => setChangeImage(item)}
-                      alt="Thumbnail 1"
-                      className="size-[100px] sm:size-30 object-cover rounded-md cursor-pointer opacity-60 hover:opacity-100 transition duration-300 mx-10"
-                      key={index}
+                      src={thumbUrl}
+                      alt={`Thumbnail ${index + 1}`}
+                      className="w-full h-full object-cover"
                     />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Main Showcase Image */}
+          <div className="flex-1 rounded-2xl overflow-hidden bg-gray-50 border border-gray-200 relative group aspect-square max-h-[520px]">
+            {mainImageUrl ? (
+              <img
+                src={mainImageUrl}
+                alt={productData.name}
+                className="w-full h-full object-contain cursor-zoom-in"
+                onClick={() => setSelectClothe(mainImageUrl)}
+                title="Click to select for Virtual Try-On"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-gray-400">
+                No Image Available
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setSelectClothe(mainImageUrl)}
+              className="absolute bottom-3 right-3 bg-white/90 hover:bg-white text-xs font-semibold px-3 py-1.5 rounded-full shadow border border-gray-200 text-gray-800 transition"
+            >
+              Use for Try-On
+            </button>
+          </div>
+        </div>
+
+        {/* Info Column */}
+        <div className="flex flex-col justify-center">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
+            {productData.name}
+          </h1>
+
+          {/* Rating */}
+          <div className="flex items-center gap-1 mb-4">
+            <div className="flex text-yellow-400">
+              {"★".repeat(4)}
+              <span className="text-gray-300">★</span>
+            </div>
+            <span className="text-xs text-gray-500 ml-2">(122 reviews)</span>
+          </div>
+
+          {/* Price */}
+          <div className="text-2xl sm:text-3xl font-extrabold text-gray-900 mb-4">
+            {currency}
+            {productData.price}
+          </div>
+
+          {/* Description */}
+          <p className="text-sm sm:text-base text-gray-600 leading-relaxed mb-6">
+            {productData.description}
+          </p>
+
+          {/* Size Selector */}
+          {Array.isArray(productData.size) && productData.size.length > 0 && (
+            <div className="mb-6">
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-sm font-semibold text-gray-900">Select Size:</span>
+                {size && <span className="text-xs text-blue-600 font-medium">Selected: {size}</span>}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {productData.size.map((item, index) => {
+                  const isSelected = size === item;
+                  return (
+                    <button
+                      type="button"
+                      key={index}
+                      onClick={() => setSize(item)}
+                      className={`min-w-10 h-10 px-3 rounded-lg text-sm font-medium border transition ${
+                        isSelected
+                          ? "bg-gray-900 text-white border-gray-900 shadow-sm"
+                          : "bg-white text-gray-700 border-gray-300 hover:border-gray-500"
+                      }`}
+                    >
+                      {item}
+                    </button>
                   );
                 })}
               </div>
             </div>
+          )}
 
-            <div className="w-full md:w-1/2 px-4">
-              <h2 className="text-3xl font-bold mb-2">{productData.name}</h2>
-              <div className="mb-4">
-                <span className="text-2xl font-bold mr-2">
-                  {currency}
-                  {productData.price}
-                </span>
-              </div>
-              <div className="flex items-center mb-4">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  className="size-6 text-yellow-500"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  className="size-6 text-yellow-500"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  className="size-6 text-yellow-500"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  className="size-6 text-yellow-500"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  className="size-6 text-yellow-500"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <span className="ml-2 text-gray-600">4.5 (120 reviews)</span>
-              </div>
-              <p className="text-gray-700 mb-6">{productData.description}</p>
+          {/* Action Buttons */}
+          <div className="flex flex-col sm:flex-row gap-3 mb-8">
+            <button
+              type="button"
+              onClick={() => addCartData(productData._id, size)}
+              className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-6 rounded-xl transition shadow flex items-center justify-center gap-2"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-5 w-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"
+                />
+              </svg>
+              Add to Cart
+            </button>
+          </div>
 
-              <div className="mb-6">
-                <h3 className="text-lg font-semibold mb-2">SIZE:</h3>
-                <div className="flex space-x-2">
-                  {productData.size.map((item, index) => {
-                    return (
-                      <button
-                        onClick={() => setSize(item)}
-                        className="w-8 h-8 bg-gray-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-300"
-                        key={index}
-                      >
-                        {item}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex space-x-4 mb-6">
-                <button
-                  onClick={() => addCartData(productData._id, size)}
-                  className="bg-indigo-600 flex gap-2 items-center text-white px-6 py-2 rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    strokeWidth="1.5"
-                    stroke="currentColor"
-                    className="size-6"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 0 0-16.536-1.84M7.5 14.25 5.106 5.272M6 20.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm12.75 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z"
-                    />
-                  </svg>
-                  Add to Cart
-                </button>
-              </div>
-
-              <div>
-                <h3 className="text-lg font-semibold mb-2">
-                  100% Original Product
-                </h3>
-                <ul className="list-disc list-inside text-gray-700">
-                  <li>Cash on dilivery is available on this product</li>
-                  <li>Easy return and exchange policy within 7 days</li>
-                </ul>
-              </div>
+          {/* Guarantees & Features */}
+          <div className="border-t border-gray-200 pt-6 space-y-2 text-xs sm:text-sm text-gray-600">
+            <div className="flex items-center gap-2">
+              <span className="text-green-600">✓</span>
+              <span>100% Original high quality product</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-green-600">✓</span>
+              <span>Cash on delivery is available on this product</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-green-600">✓</span>
+              <span>Easy return and exchange policy within 7 days</span>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Related Products */}
       <RealtedProduct
         category={productData.category}
         subCategory={productData.subCategory}
       />
-    </>
-  ) : null;
+    </div>
+  );
 }
 
 export default Product;

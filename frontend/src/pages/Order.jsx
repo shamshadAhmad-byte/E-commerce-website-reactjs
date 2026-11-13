@@ -1,76 +1,135 @@
-import React, { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState, useCallback } from "react";
 import { ShopContext } from "../contextStore/ShopContext";
+import { Link } from "react-router-dom";
 import axios from "axios";
+import { getImageUrl } from "../utils/imageHelper";
 
 function Order() {
-  const { url,url1, token } = useContext(ShopContext);
+  const { url, url1, token, currency } = useContext(ShopContext);
   const [itemsOrder, setItemsOrder] = useState([]);
-  const fetchOrder = async () => {
+  const [loading, setLoading] = useState(true);
+
+  const fetchOrder = useCallback(async () => {
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     try {
-      if (token) {
-        const response = await axios.get(
-          `${url}/api/order/userorder`,
-          { headers: { token } }
-        );
+      setLoading(true);
+      const response = await axios.get(`${url}/api/order/userorder`, {
+        headers: { token },
+      });
+      if (response.data && response.data.success && Array.isArray(response.data.data)) {
         const temp = [];
         response.data.data.forEach((order) => {
-          order.items.forEach((item) => {
-            temp.push(item);
-          });
+          if (Array.isArray(order.items)) {
+            order.items.forEach((item) => {
+              temp.push({
+                ...item,
+                status: order.status || "Order Placed",
+                payment: order.payment,
+                paymentMethod: order.paymentMethod,
+                date: order.date || Date.now(),
+              });
+            });
+          }
         });
-        setItemsOrder(temp);
+        setItemsOrder(temp.reverse());
       }
     } catch (error) {
-      console.log(error);
+      console.error("Fetch orders error:", error);
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [token, url]);
+
   useEffect(() => {
     fetchOrder();
-  }, [token]);
+  }, [fetchOrder]);
+
   return (
-    <div>
-      <div className="flex flex-row">
-        <h1 className="text-[20px] font-[600] self-center">
-          Delivery Information
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 min-h-[60vh]">
+      <div className="border-b border-gray-200 pb-4 mb-6">
+        <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">
+          My Orders
         </h1>
-        <div className="w-[50px] h-[2px] bg-black self-center ml-2 mt-[2px]"></div>
+        <p className="text-sm text-gray-500 mt-1">
+          Track and view your previous orders and shipment status
+        </p>
       </div>
-      <hr />
-      <div className="flex flex-col gap-2">
-        {itemsOrder.map((item, index) => {
-          return (
-            <div
-              className="flex flex-row justify-between border-black border-[2px] mx-[5px]"
-              key={index}
-            >
-              <div>
-                <img
-                  src={`${url1}/images/${item.image[0]}`}
-                  className="w-[90px] h-[105px] object-cover"
-                />
-              </div>
-              <div className="flex flex-col my-2 gap-2">
-                <div className="text-[20px] font-[600]">{item.name}</div>
-                <div className="flex flex-row gap-4">
-                  <span>₹{item.price}</span>
-                  <span>Quantity: {item.quantity}</span>
-                  <span>size: {item.size}</span>
+
+      {loading ? (
+        <div className="py-16 text-center text-gray-500">Loading your orders...</div>
+      ) : itemsOrder.length === 0 ? (
+        <div className="text-center py-16 bg-gray-50 rounded-2xl border border-gray-200">
+          <p className="text-gray-600 text-lg mb-4">You haven&apos;t placed any orders yet.</p>
+          <Link
+            to="/collection"
+            className="inline-block bg-blue-600 text-white font-medium px-6 py-2.5 rounded-lg hover:bg-blue-700 transition"
+          >
+            Start Shopping
+          </Link>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {itemsOrder.map((item, index) => {
+            const imageUrl = getImageUrl(item.image, url1);
+            const dateStr = item.date ? new Date(item.date).toLocaleDateString() : "Recent";
+
+            return (
+              <div
+                key={index}
+                className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm hover:shadow-md transition flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+              >
+                {/* Product Info */}
+                <div className="flex items-center gap-4">
+                  <div className="w-20 h-24 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0 border border-gray-200">
+                    <img
+                      src={imageUrl}
+                      alt={item.name}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-gray-900 text-sm sm:text-base line-clamp-1">
+                      {item.name}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-gray-600 mt-1.5">
+                      <span className="font-bold text-gray-900">
+                        {currency}
+                        {item.price}
+                      </span>
+                      <span>Quantity: {item.quantity}</span>
+                      <span className="bg-gray-100 px-2 py-0.5 rounded font-medium">
+                        Size: {item.size}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-1">Ordered on: {dateStr}</p>
+                  </div>
                 </div>
-                <div className="white-space-normal">
-                  {new Date().toDateString()}
+
+                {/* Status & Actions */}
+                <div className="flex items-center justify-between md:justify-end gap-6 w-full md:w-auto border-t md:border-t-0 pt-3 md:pt-0">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-green-500 animate-pulse"></span>
+                    <span className="text-sm font-medium capitalize text-gray-700">
+                      {item.status}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={fetchOrder}
+                    className="border border-gray-300 hover:border-gray-400 text-gray-700 text-xs sm:text-sm font-medium px-4 py-2 rounded-lg hover:bg-gray-50 transition"
+                  >
+                    Track Order
+                  </button>
                 </div>
               </div>
-              <div className="flex flex-row self-center cursor-pointer">
-                <div className="size-2 bg-green-600 self-center rounded-[50%] mt-[2px] mr-[2px]"></div>
-                Ready to ship
-              </div>
-              <div className="self-center border-[2px] rounded-[5px] mr-[30px] p-[5px] border-black cursor-pointer">
-                Track Order
-              </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
