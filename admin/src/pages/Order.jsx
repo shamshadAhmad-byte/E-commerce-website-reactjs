@@ -7,6 +7,17 @@ import { toast } from "react-toastify";
 function Order() {
   const [orderData, setOrderData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [confirmingOrderId, setConfirmingOrderId] = useState(null);
+
+  const currentUserRole = (() => {
+    try {
+      const saved = localStorage.getItem("admin_user");
+      return saved ? JSON.parse(saved)?.role : "";
+    } catch {
+      return "";
+    }
+  })();
+  const isAdmin = currentUserRole === "admin";
 
   const normalizeStatus = (s) => {
     if (!s) return "order placed";
@@ -94,6 +105,44 @@ function Order() {
     }
   };
 
+  const confirmPaymentByAdmin = async (orderId) => {
+    if (!orderId) return;
+    try {
+      setConfirmingOrderId(orderId);
+      const token = localStorage.getItem("token");
+      const response = await axios.post(
+        `${url}/api/order/confirmpayment`,
+        { orderId },
+        { headers: { token } }
+      );
+      if (response.data?.success && response.data?.order) {
+        const updated = response.data.order;
+        toast.success(
+          response.data.message || "Payment confirmed and buyer & sellers notified"
+        );
+        setOrderData((prev) =>
+          prev.map((item) =>
+            item._id === orderId
+              ? {
+                  ...item,
+                  payment: updated.payment,
+                  transactionRef: updated.transactionRef,
+                  paymentConfirmedByAdmin: updated.paymentConfirmedByAdmin,
+                }
+              : item
+          )
+        );
+      } else {
+        toast.error(response.data?.message || "Failed to confirm payment");
+      }
+    } catch (error) {
+      console.error("Confirm payment error:", error);
+      toast.error(error.response?.data?.message || "Error confirming payment");
+    } finally {
+      setConfirmingOrderId(null);
+    }
+  };
+
   useEffect(() => {
     getOrderData();
   }, [getOrderData]);
@@ -154,7 +203,7 @@ function Order() {
                       </span>
                     </div>
                     <div className="text-xs text-gray-400">Date: {dateStr}</div>
-                    <div className="flex items-center gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="text-gray-500">Method: {order.paymentMethod}</span>
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
@@ -165,7 +214,17 @@ function Order() {
                       >
                         {order.payment ? "Paid" : "Pending"}
                       </span>
+                      {order.paymentConfirmedByAdmin && (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-100 text-blue-700">
+                          Admin Confirmed
+                        </span>
+                      )}
                     </div>
+                    {order.transactionRef && (
+                      <div className="text-[11px] text-gray-500 font-mono">
+                        Txn Ref: {order.transactionRef}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -197,6 +256,20 @@ function Order() {
                     <option value="out for delivery">Out for Delivery</option>
                     <option value="delivered">Delivered</option>
                   </select>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      disabled={confirmingOrderId === order._id}
+                      onClick={() => confirmPaymentByAdmin(order._id)}
+                      className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white transition"
+                    >
+                      {confirmingOrderId === order._id
+                        ? "Confirming..."
+                        : order.paymentConfirmedByAdmin
+                        ? "Resend Payment Confirmation"
+                        : "Confirm & Notify Payment"}
+                    </button>
+                  )}
                 </div>
               </div>
             );

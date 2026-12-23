@@ -26,9 +26,12 @@ function Order() {
             order.items.forEach((item) => {
               temp.push({
                 ...item,
+                orderId: order._id,
                 status: order.status || "Order Placed",
                 payment: order.payment,
                 paymentMethod: order.paymentMethod,
+                transactionRef: order.transactionRef || "",
+                paymentConfirmedByAdmin: Boolean(order.paymentConfirmedByAdmin),
                 date: order.date || Date.now(),
               });
             });
@@ -105,6 +108,27 @@ function Order() {
                       </span>
                     </div>
                     <p className="text-xs text-gray-400 mt-1">Ordered on: {dateStr}</p>
+                    <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs">
+                      <span
+                        className={`px-2 py-0.5 rounded font-semibold ${
+                          item.payment
+                            ? "bg-green-100 text-green-700"
+                            : "bg-amber-100 text-amber-700"
+                        }`}
+                      >
+                        {item.payment ? "Paid" : "Payment Pending"}
+                      </span>
+                      {item.paymentConfirmedByAdmin && (
+                        <span className="px-2 py-0.5 rounded font-semibold bg-blue-100 text-blue-700">
+                          Admin Confirmed
+                        </span>
+                      )}
+                      {item.transactionRef && (
+                        <span className="text-gray-500 font-mono text-[11px]">
+                          Ref: {item.transactionRef}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 

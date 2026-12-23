@@ -20,8 +20,16 @@ const ShopContextProvider = ({ children }) => {
   const [token, setToken] = useState(localStorage.getItem("token") || "");
   const [user, setUser] = useState(null);
   const notifiedOrdersRef = useRef(new Set());
-  const url = "http://localhost:8000";
-  const url1 = "http://localhost:8002";
+  const normalizeEnvUrl = (value, fallback) => {
+    const raw = (value || fallback || "").trim();
+    if (!raw) return fallback;
+    return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  };
+  const url = normalizeEnvUrl(import.meta.env.VITE_API_URL, "http://localhost:8000");
+  const url1 = normalizeEnvUrl(
+    import.meta.env.VITE_PRODUCT_URL || import.meta.env.VITE_API_URL,
+    "http://localhost:8002"
+  );
   const navigate = useNavigate();
 
   const addCartData = async (itemId, size) => {
@@ -201,9 +209,9 @@ const ShopContextProvider = ({ children }) => {
     }
   }, [token, getCartData, getUserProfile]);
 
-  const markOrderNotified = useCallback((orderId) => {
+  const markOrderNotified = useCallback((orderId, source = "stripe_webhook") => {
     if (!orderId) return false;
-    const key = String(orderId);
+    const key = `${String(orderId)}:${source}`;
     if (notifiedOrdersRef.current.has(key)) return false;
     notifiedOrdersRef.current.add(key);
     return true;
@@ -222,7 +230,8 @@ const ShopContextProvider = ({ children }) => {
         token,
         signal: controller.signal,
         onPaymentCompleted: (data) => {
-          if (markOrderNotified(data?.orderId)) {
+          const source = data?.source || "stripe_webhook";
+          if (markOrderNotified(data?.orderId, source)) {
             setCartItems({});
             toast.success(data?.message || "Your payment is successfully completed.");
           }

@@ -17,6 +17,10 @@ const server=http.createServer(app);
 app.use(express.json());
 app.use(express.urlencoded({extended:true}));
 
+app.get("/health", (req, res) => {
+    res.json({ status: "User Service healthy" });
+});
+
 app.use("/",userRoutes);
 app.use("/cart",cartRouter);
 async function startServer(){

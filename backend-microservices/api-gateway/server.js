@@ -14,9 +14,15 @@ app.use(cors({
 }));
 app.use(helmet());
 
-const USER_SERVICE_URL = process.env.USER_SERVICE_URL || "http://localhost:8001";
-const PRODUCT_SERVICE_URL = process.env.PRODUCT_SERVICE_URL || "http://localhost:8002";
-const ORDER_SERVICE_URL = process.env.ORDER_SERVICE_URL || "http://localhost:8003";
+const normalizeServiceUrl = (value, fallback) => {
+  const raw = (value || fallback || "").trim();
+  if (!raw) return fallback;
+  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+};
+
+const USER_SERVICE_URL = normalizeServiceUrl(process.env.USER_SERVICE_URL, "http://localhost:8001");
+const PRODUCT_SERVICE_URL = normalizeServiceUrl(process.env.PRODUCT_SERVICE_URL, "http://localhost:8002");
+const ORDER_SERVICE_URL = normalizeServiceUrl(process.env.ORDER_SERVICE_URL, "http://localhost:8003");
 
 app.use('/api/user', proxy(USER_SERVICE_URL, {
   proxyReqPathResolver: (req) => {

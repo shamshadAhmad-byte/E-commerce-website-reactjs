@@ -11,5 +11,14 @@ export const assets = {
   upload_area,
   parcel_icon,
 };
-export const url = "http://localhost:8000";
-export const url1=  "http://localhost:8002"
+const normalizeEnvUrl = (value, fallback) => {
+  const raw = (value || fallback || "").trim();
+  if (!raw) return fallback;
+  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+};
+
+export const url = normalizeEnvUrl(import.meta.env.VITE_API_URL, "http://localhost:8000");
+export const url1 = normalizeEnvUrl(
+  import.meta.env.VITE_PRODUCT_URL || import.meta.env.VITE_API_URL,
+  "http://localhost:8002"
+);

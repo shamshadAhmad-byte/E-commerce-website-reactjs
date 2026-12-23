@@ -182,6 +182,7 @@ const placedOrderStripe = async (req, res) => {
         userId: String(userId),
       },
     });
+    await orderModel.findByIdAndUpdate(newOrder._id, { transactionRef: session.id });
     console.log(`[Stripe] Checkout session created: sessionId=${session.id} orderId=${newOrder._id} userId=${userId} amount=${amount}`);
     res.status(200).json({ success: true, session_url: session.url });
   } catch (error) {
@@ -327,6 +328,60 @@ const verifyOrder = async (req, res) => {
     res.status(500).json({ success: false, message: "Server Error" });
   }
 };
+const extractSellerIds = (items) => {
+  if (!Array.isArray(items)) return [];
+  const ids = new Set();
+  for (const item of items) {
+    if (item && item.sellerId) {
+      ids.add(String(item.sellerId));
+    }
+  }
+  return Array.from(ids);
+};
+
+const notifyPaymentParticipants = ({
+  order,
+  transactionRef,
+  source = "stripe_webhook",
+  buyerMessage,
+  sellerMessage,
+}) => {
+  if (!order) return;
+  const orderId = String(order._id);
+  const buyerId = order.userId ? String(order.userId) : null;
+  const sellerIds = extractSellerIds(order.items);
+  const timestamp = new Date().toISOString();
+  const eventName =
+    source === "admin" ? "admin_payment_confirmed" : "payment_completed";
+
+  if (buyerId) {
+    notifyUser(buyerId, eventName, {
+      type: "PAYMENT_COMPLETED",
+      source,
+      recipientRole: ROLES.USER,
+      orderId,
+      transactionRef,
+      amount: order.amount,
+      message: buyerMessage,
+      timestamp,
+    });
+  }
+
+  for (const sellerId of sellerIds) {
+    if (sellerId === buyerId) continue;
+    notifyUser(sellerId, eventName, {
+      type: "PAYMENT_COMPLETED",
+      source,
+      recipientRole: ROLES.SELLER,
+      orderId,
+      transactionRef,
+      amount: order.amount,
+      message: sellerMessage,
+      timestamp,
+    });
+  }
+};
+
 const stripeWebhook = async (req, res) => {
   const sig = req.headers["stripe-signature"];
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -354,23 +409,26 @@ const stripeWebhook = async (req, res) => {
       const orderId = session.metadata?.orderId || session.client_reference_id;
 
       if (orderId && session.payment_status === STRIPE_CONFIG.PAYMENT_STATUS_PAID) {
+        const transactionRef =
+          (typeof session.payment_intent === "string" && session.payment_intent) ||
+          session.id;
+
         const updatedOrder = await orderModel.findByIdAndUpdate(
           orderId,
-          { payment: true },
+          { payment: true, transactionRef },
           { new: true }
         );
-        console.log(`[Stripe Webhook] Payment marked paid: orderId=${orderId} sessionId=${session.id}`);
+        console.log(`[Stripe Webhook] Payment marked paid: orderId=${orderId} transactionRef=${transactionRef}`);
 
-        const targetUserId = session.metadata?.userId || updatedOrder?.userId;
-        if (targetUserId) {
-          notifyUser(targetUserId, "payment_completed", {
-            type: "PAYMENT_COMPLETED",
-            orderId: String(orderId),
-            amount: updatedOrder?.amount,
-            message: "Your payment is successfully completed.",
-            timestamp: new Date().toISOString(),
+        if (updatedOrder) {
+          notifyPaymentParticipants({
+            order: updatedOrder,
+            transactionRef,
+            source: "stripe_webhook",
+            buyerMessage: `Your payment is successfully completed. Transaction Ref: ${transactionRef}`,
+            sellerMessage: `Payment completed by buyer for Order #${orderId}. Transaction Ref: ${transactionRef}`,
           });
-          console.log(`[Stripe Webhook] Notification sent to frontend: userId=${targetUserId} orderId=${orderId}`);
+          console.log(`[Stripe Webhook] Notifications sent to buyer & sellers for orderId=${orderId}`);
         }
       } else {
         console.warn(`[Stripe Webhook] Skipped payment update: orderId=${orderId || "missing"} payment_status=${session.payment_status}`);
@@ -381,6 +439,61 @@ const stripeWebhook = async (req, res) => {
   } catch (error) {
     console.error("[Stripe Webhook] Processing error:", error);
     res.status(500).json({ success: false, message: "Webhook processing failed" });
+  }
+};
+
+const confirmPaymentByAdmin = async (req, res) => {
+  if (req.userRole !== ROLES.ADMIN) {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied. Only admins can send payment confirmation.",
+    });
+  }
+
+  const { orderId, transactionRef: providedRef } = req.body;
+  if (!orderId) {
+    return res.status(400).json({ success: false, message: "Order ID is required" });
+  }
+
+  try {
+    const existingOrder = await orderModel.findById(orderId);
+    if (!existingOrder) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
+
+    const transactionRef =
+      (typeof providedRef === "string" && providedRef.trim()) ||
+      existingOrder.transactionRef ||
+      `TXN-${String(orderId).slice(-8).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+
+    const updatedOrder = await orderModel.findByIdAndUpdate(
+      orderId,
+      {
+        payment: true,
+        transactionRef,
+        paymentConfirmedByAdmin: true,
+        paymentConfirmedAt: new Date(),
+      },
+      { new: true }
+    );
+
+    notifyPaymentParticipants({
+      order: updatedOrder,
+      transactionRef,
+      source: "admin",
+      buyerMessage: `Admin confirmed: Your payment is successful. Transaction Ref: ${transactionRef}`,
+      sellerMessage: `Admin confirmed: Payment is successful for Order #${orderId}. Transaction Ref: ${transactionRef}`,
+    });
+
+    console.log(`[Admin] Payment confirmed: orderId=${orderId} transactionRef=${transactionRef}`);
+    res.status(200).json({
+      success: true,
+      message: "Payment confirmed and buyer & sellers notified",
+      order: updatedOrder,
+    });
+  } catch (error) {
+    console.error("[Admin] confirmPaymentByAdmin error:", error);
+    res.status(500).json({ success: false, message: error.message || "Server Error" });
   }
 };
 
@@ -405,9 +518,13 @@ const streamNotifications = async (req, res) => {
         res.write(
           formatSseMessage("payment_completed", {
             type: "PAYMENT_COMPLETED",
+            source: order.paymentConfirmedByAdmin ? "admin" : "stripe_webhook",
             orderId: String(order._id),
+            transactionRef: order.transactionRef || "",
             amount: order.amount,
-            message: "Your payment is successfully completed.",
+            message: order.transactionRef
+              ? `Your payment is successfully completed. Transaction Ref: ${order.transactionRef}`
+              : "Your payment is successfully completed.",
             timestamp: new Date().toISOString(),
           })
         );
@@ -427,4 +544,4 @@ const streamNotifications = async (req, res) => {
   });
 };
 
-module.exports = { placedOrderCOD, placedOrderStripe, listOrder, userOrder, updateStatus, verifyOrder, stripeWebhook, streamNotifications };
+module.exports = { placedOrderCOD, placedOrderStripe, listOrder, userOrder, updateStatus, verifyOrder, stripeWebhook, streamNotifications, confirmPaymentByAdmin };

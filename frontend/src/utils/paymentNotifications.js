@@ -53,6 +53,7 @@ export async function subscribeToPaymentNotifications({
           const parsed = JSON.parse(dataLines.join("\n"));
           if (
             eventName === "payment_completed" ||
+            eventName === "admin_payment_confirmed" ||
             parsed?.type === "PAYMENT_COMPLETED"
           ) {
             onPaymentCompleted?.(parsed);

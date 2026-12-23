@@ -17,6 +17,10 @@ const server = http.createServer(app);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+app.get("/health", (req, res) => {
+  res.json({ status: "Product Service healthy" });
+});
+
 app.use("/admin", router);
 app.use("/clothes", clotheRouter);
 app.use("/images", express.static(STATIC_UPLOADS_DIR));

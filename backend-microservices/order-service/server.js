@@ -17,6 +17,10 @@ app.use("/webhook", express.raw({ type: "application/json" }));
 app.use(express.json());
 app.use(express.urlencoded({extended: true}));
 
+app.get("/health", (req, res) => {
+    res.json({ status: "Order Service healthy" });
+});
+
 app.use("/",orderRouter);
 async function startServer(){
     try {

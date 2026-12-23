@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { assets, url } from "./admin_assets/assets";
 import { Route, Routes, NavLink, useNavigate, Navigate } from "react-router-dom";
 import axios from "axios";
@@ -11,6 +11,7 @@ import Logout from "./pages/Logout";
 import Login from "./components/Login";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
+import { subscribeToPaymentNotifications } from "./utils/paymentNotifications";
 
 function App() {
   const navigate = useNavigate();
@@ -24,6 +25,7 @@ function App() {
     }
   });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const notifiedOrdersRef = useRef(new Set());
 
   const clearSession = useCallback(() => {
     localStorage.removeItem("token");
@@ -64,6 +66,45 @@ function App() {
     };
     verifySession();
   }, [token, clearSession]);
+
+  useEffect(() => {
+    if (!token) return undefined;
+
+    const controller = new AbortController();
+    let reconnectTimer = null;
+    let isActive = true;
+
+    const connect = async () => {
+      await subscribeToPaymentNotifications({
+        url,
+        token,
+        signal: controller.signal,
+        onPaymentCompleted: (data) => {
+          const key = `${data?.orderId || "unknown"}:${data?.source || "stripe_webhook"}`;
+          if (!notifiedOrdersRef.current.has(key)) {
+            notifiedOrdersRef.current.add(key);
+            toast.success(data?.message || "Payment completed.");
+          }
+        },
+        onError: () => {
+          if (isActive && !controller.signal.aborted) {
+            reconnectTimer = setTimeout(connect, 5000);
+          }
+        },
+      });
+      if (isActive && !controller.signal.aborted) {
+        reconnectTimer = setTimeout(connect, 5000);
+      }
+    };
+
+    connect();
+
+    return () => {
+      isActive = false;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      controller.abort();
+    };
+  }, [token]);
 
   const navItemClass = ({ isActive }) =>
     `flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition duration-200 ${

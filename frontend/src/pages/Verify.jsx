@@ -29,7 +29,7 @@ function Verify() {
           const message =
             notificationMessage || "Your payment is successfully completed.";
           setStatusMessage(message);
-          if (markOrderNotified(orderId)) {
+          if (markOrderNotified(orderId, "stripe_webhook")) {
             toast.success(message);
           }
           navigate("/order");

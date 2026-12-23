@@ -34,5 +34,17 @@ const orderSchema = new Schema({
     required: true,
     default: ORDER_DEFAULTS.PAYMENT_PAID,
   },
+  transactionRef: {
+    type: String,
+    default: "",
+  },
+  paymentConfirmedByAdmin: {
+    type: Boolean,
+    default: false,
+  },
+  paymentConfirmedAt: {
+    type: Date,
+    default: null,
+  },
 });
 module.exports=mongoose.models.order || mongoose.model("order", orderSchema);
