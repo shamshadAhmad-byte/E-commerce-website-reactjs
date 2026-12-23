@@ -12,6 +12,23 @@ const {
   STRIPE_CONFIG,
 } = require("../config/constants");
 
+const canonicalStringify = (value) => {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return "[" + value.map(canonicalStringify).join(",") + "]";
+  }
+  const keys = Object.keys(value).sort();
+  return (
+    "{" +
+    keys
+      .map((k) => JSON.stringify(k) + ":" + canonicalStringify(value[k]))
+      .join(",") +
+    "}"
+  );
+};
+
 const verifyHmacSha256 = (payload, providedSignature) => {
   if (!providedSignature || typeof providedSignature !== "string") {
     console.warn("[HMAC] Missing HMAC-SHA256 signature for order");
