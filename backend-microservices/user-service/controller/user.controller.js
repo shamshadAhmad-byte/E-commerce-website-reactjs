@@ -2,12 +2,10 @@ const userModel = require("../models/user.model");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const validator = require("validator");
-
-const VALID_ROLES = ["user", "seller", "admin"];
-const ASSIGNABLE_ROLES = ["user", "seller"];
+const { ROLES, AUTH_CONFIG } = require("../config/constants");
 
 const tokenGenerator = (userId, role) => {
-    return jwt.sign({ id: userId, role }, process.env.JWT_SECRET, { expiresIn: "7d" });
+    return jwt.sign({ id: userId, role }, process.env.JWT_SECRET, { expiresIn: AUTH_CONFIG.JWT_EXPIRES_IN });
 };
 
 /**
@@ -21,17 +19,17 @@ const ensureDefaultAdmin = async () => {
 
         const existingAdmin = await userModel.findOne({ email: adminEmail });
         if (!existingAdmin) {
-            const salt = await bcrypt.genSalt(10);
+            const salt = await bcrypt.genSalt(AUTH_CONFIG.BCRYPT_SALT_ROUNDS);
             const hashedPassword = await bcrypt.hash(adminPassword, salt);
             await userModel.create({
-                name: "Admin",
+                name: AUTH_CONFIG.DEFAULT_ADMIN_NAME,
                 email: adminEmail,
                 password: hashedPassword,
-                role: "admin",
+                role: ROLES.ADMIN,
             });
             console.log("Default admin account seeded:", adminEmail);
-        } else if (existingAdmin.role !== "admin") {
-            existingAdmin.role = "admin";
+        } else if (existingAdmin.role !== ROLES.ADMIN) {
+            existingAdmin.role = ROLES.ADMIN;
             await existingAdmin.save();
             console.log("Existing admin account role synced to admin:", adminEmail);
         }
@@ -50,12 +48,12 @@ const userRegistration = async (req, res) => {
         if (existUser) {
             return res.json({ success: false, message: "User already exists" });
         }
-        if (password.length < 8) {
+        if (password.length < AUTH_CONFIG.MIN_PASSWORD_LENGTH) {
             return res.json({ success: false, message: "please enter a strong password" });
         }
-        const salt = await bcrypt.genSalt(10);
+        const salt = await bcrypt.genSalt(AUTH_CONFIG.BCRYPT_SALT_ROUNDS);
         const hashedPassword = await bcrypt.hash(password, salt);
-        const newUser = new userModel({ name, email, password: hashedPassword, role: "user" });
+        const newUser = new userModel({ name, email, password: hashedPassword, role: ROLES.USER });
         await newUser.save();
         const token = tokenGenerator(newUser._id, newUser.role);
         res.json({
@@ -83,17 +81,17 @@ const sellerRegistration = async (req, res) => {
         if (!validator.isEmail(email)) {
             return res.json({ success: false, message: "Please enter a valid email" });
         }
-        if (String(phone).trim().length < 7) {
+        if (String(phone).trim().length < AUTH_CONFIG.MIN_PHONE_LENGTH) {
             return res.json({ success: false, message: "Please enter a valid phone number" });
         }
         const existUser = await userModel.findOne({ email: email });
         if (existUser) {
             return res.json({ success: false, message: "User already exists" });
         }
-        if (password.length < 8) {
-            return res.json({ success: false, message: "Please enter a strong password (min 8 characters)" });
+        if (password.length < AUTH_CONFIG.MIN_PASSWORD_LENGTH) {
+            return res.json({ success: false, message: `Please enter a strong password (min ${AUTH_CONFIG.MIN_PASSWORD_LENGTH} characters)` });
         }
-        const salt = await bcrypt.genSalt(10);
+        const salt = await bcrypt.genSalt(AUTH_CONFIG.BCRYPT_SALT_ROUNDS);
         const hashedPassword = await bcrypt.hash(password, salt);
         const newSeller = new userModel({
             name: name.trim(),
@@ -101,7 +99,7 @@ const sellerRegistration = async (req, res) => {
             phone: String(phone).trim(),
             address: address.trim(),
             password: hashedPassword,
-            role: "seller",
+            role: ROLES.SELLER,
         });
         await newSeller.save();
         const token = tokenGenerator(newSeller._id, newSeller.role);
@@ -134,7 +132,7 @@ const userLogin = async (req, res) => {
         if (!isPasswordMatch) {
             return res.json({ success: false, message: "Invalid credentials" });
         }
-        const role = existUser.role || "user";
+        const role = existUser.role || ROLES.USER;
         const token = tokenGenerator(existUser._id, role);
         res.json({
             success: true,
@@ -157,7 +155,7 @@ const userLogin = async (req, res) => {
 const userUpdate = async (req, res) => {
     try {
         const userId = req.userId;
-        const isSeller = req.userRole === "seller";
+        const isSeller = req.userRole === ROLES.SELLER;
         const updates = {};
 
         if (isSeller && (req.body.email !== undefined || req.body.phone !== undefined)) {
@@ -208,10 +206,10 @@ const userUpdate = async (req, res) => {
                     return res.json({ success: false, message: "Current password is incorrect" });
                 }
             }
-            if (req.body.password.length < 8) {
-                return res.json({ success: false, message: "Please enter a strong password (min 8 characters)" });
+            if (req.body.password.length < AUTH_CONFIG.MIN_PASSWORD_LENGTH) {
+                return res.json({ success: false, message: `Please enter a strong password (min ${AUTH_CONFIG.MIN_PASSWORD_LENGTH} characters)` });
             }
-            const salt = await bcrypt.genSalt(10);
+            const salt = await bcrypt.genSalt(AUTH_CONFIG.BCRYPT_SALT_ROUNDS);
             updates.password = await bcrypt.hash(req.body.password, salt);
         }
 
@@ -258,17 +256,17 @@ const updateUserRole = async (req, res) => {
         const targetUserId = req.params.id;
         const { role } = req.body;
 
-        if (role === "admin") {
+        if (role === ROLES.ADMIN) {
             return res.status(400).json({ success: false, message: "Only one admin account is allowed" });
         }
-        if (!ASSIGNABLE_ROLES.includes(role)) {
+        if (!ROLES.ASSIGNABLE_ROLES.includes(role)) {
             return res.status(400).json({ success: false, message: "Invalid role specified" });
         }
         const targetUser = await userModel.findById(targetUserId).select("-password");
         if (!targetUser) {
             return res.status(404).json({ success: false, message: "User not found" });
         }
-        if (targetUser.role === "admin") {
+        if (targetUser.role === ROLES.ADMIN) {
             return res.status(400).json({ success: false, message: "The single admin account cannot be demoted" });
         }
 

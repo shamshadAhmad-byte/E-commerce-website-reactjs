@@ -1,5 +1,6 @@
 const mongoose= require("mongoose");
 const {Schema}=mongoose;
+const { ROLES } = require("../config/constants");
 
 const userSchema=new Schema({
     name:{
@@ -25,8 +26,8 @@ const userSchema=new Schema({
     },
     role:{
         type: String,
-        enum: ["user", "seller", "admin"],
-        default: "user"
+        enum: ROLES.VALID_ROLES,
+        default: ROLES.USER
     },
     cartData:{
         type: Object,

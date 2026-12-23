@@ -1,6 +1,5 @@
 const axios = require("axios");
-const userServiceUrl = process.env.USER_SERVICE_URL || "http://localhost:8001";
-const ALLOWED_ROLES = ["admin", "seller"];
+const { SERVICE_URLS, SERVICE_ENDPOINTS, ROLES } = require("../config/constants");
 
 const adminMiddleware = async (req, res, next) => {
     try {
@@ -14,15 +13,15 @@ const adminMiddleware = async (req, res, next) => {
             return res.status(401).json({ success: false, message: "Access denied. No token provided." });
         }
 
-        const response = await axios.get(`${userServiceUrl}/get`, { headers: { token } });
+        const response = await axios.get(`${SERVICE_URLS.USER_SERVICE}${SERVICE_ENDPOINTS.USER.GET_PROFILE}`, { headers: { token } });
         const user = response.data?.user;
 
         if (!response.data?.success || !user) {
             return res.status(401).json({ success: false, message: "Access denied. Invalid token." });
         }
 
-        const role = user.role || "user";
-        if (!ALLOWED_ROLES.includes(role)) {
+        const role = user.role || ROLES.USER;
+        if (!ROLES.ADMIN_OR_SELLER.includes(role)) {
             return res.status(403).json({ success: false, message: "Access denied. Admin or Seller role required." });
         }
 

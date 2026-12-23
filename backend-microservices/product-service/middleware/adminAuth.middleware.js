@@ -1,11 +1,12 @@
 const jwt = require("jsonwebtoken");
+const { ROLES } = require("../config/constants");
 
 /**
  * Middleware factory to enforce role-based access in product-service.
  * Defaults to allowing "admin" and "seller" roles.
  */
 const requireRole = (...allowedRoles) => {
-    const roles = allowedRoles.length > 0 ? allowedRoles : ["admin", "seller"];
+    const roles = allowedRoles.length > 0 ? allowedRoles : ROLES.ADMIN_OR_SELLER;
 
     return async (req, res, next) => {
         try {
@@ -38,10 +39,10 @@ const requireRole = (...allowedRoles) => {
                 process.env.ADMIN_PASSWORD &&
                 decode.data === process.env.ADMIN_EMAIL + process.env.ADMIN_PASSWORD
             ) {
-                if (!roles.includes("admin")) {
+                if (!roles.includes(ROLES.ADMIN)) {
                     return res.status(403).json({ success: false, message: "Access denied. Insufficient permissions." });
                 }
-                req.userRole = "admin";
+                req.userRole = ROLES.ADMIN;
                 return next();
             }
 
@@ -53,7 +54,7 @@ const requireRole = (...allowedRoles) => {
     };
 };
 
-const adminAuth = requireRole("admin", "seller");
+const adminAuth = requireRole(...ROLES.ADMIN_OR_SELLER);
 adminAuth.requireRole = requireRole;
 
 module.exports = adminAuth;

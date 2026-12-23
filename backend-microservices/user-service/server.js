@@ -7,6 +7,7 @@ const userRoutes=require("./routes/user.routes");
 const { ensureDefaultAdmin }=require("./controller/user.controller");
 const cartRouter=require("./routes/cartData.routes");
 const rabbitMQ=require("./service/rabbit");
+const { PORT } = require("./config/constants");
 
 const app=express();
 const server=http.createServer(app);
@@ -23,8 +24,8 @@ async function startServer(){
         await connectDB();
         await ensureDefaultAdmin();
         await rabbitMQ.connect();
-        server.listen(8001, ()=>{
-            console.log("User service is running on port 8001");
+        server.listen(PORT, ()=>{
+            console.log(`User service is running on port ${PORT}`);
         })
     } catch (error) {
         console.error("Failed to start User Service:", error.message);

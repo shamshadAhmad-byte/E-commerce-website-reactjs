@@ -1,5 +1,6 @@
 const mongoose=require("mongoose");
 const { Schema } = mongoose;
+const { ORDER_DEFAULTS } = require("../config/constants");
 const orderSchema = new Schema({
   userId: {
     type: String,
@@ -21,17 +22,17 @@ const orderSchema = new Schema({
   status: {
     type: String,
     required: true,
-    default: "Placed Order",
+    default: ORDER_DEFAULTS.STATUS,
   },
   paymentMethod: {
     type: String,
     required: true,
-    default: "COD",
+    default: ORDER_DEFAULTS.PAYMENT_METHOD,
   },
   payment: {
     type: Boolean,
     required: true,
-    default: false,
+    default: ORDER_DEFAULTS.PAYMENT_PAID,
   },
 });
 module.exports=mongoose.models.order || mongoose.model("order", orderSchema);

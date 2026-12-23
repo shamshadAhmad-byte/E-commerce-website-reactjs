@@ -1,4 +1,5 @@
 const amqp = require("amqplib");
+const { RABBITMQ_CONFIG } = require("../config/constants");
 
 let connection = null;
 let channel = null;
@@ -19,7 +20,7 @@ async function connect() {
       console.warn("RabbitMQ connection closed. Reconnecting...");
       channel = null;
       connection = null;
-      setTimeout(connect, 5000);
+      setTimeout(connect, RABBITMQ_CONFIG.RECONNECT_DELAY_MS);
     });
 
     channel = await connection.createChannel();

@@ -1,6 +1,7 @@
 const clotheModel = require("../models/clothe.model");
 const uploadToCloudinary = require("../utils/cloudinaryUpload");
 const cloudinary = require("../utils/cloudinary");
+const { ROLES, PRODUCT_CONFIG } = require("../config/constants");
 
 const addClothe = async (req, res) => {
   try {
@@ -40,7 +41,7 @@ const removeClothe = async (req, res) => {
       return res.status(404).json({ success: false, message: "Clothe not found" });
     }
 
-    if (req.userRole === "seller" && String(deleteData.sellerId) !== String(req.userId)) {
+    if (req.userRole === ROLES.SELLER && String(deleteData.sellerId) !== String(req.userId)) {
       return res.status(403).json({
         success: false,
         message: "Access denied. You can only delete your own products.",
@@ -71,16 +72,15 @@ const updateClothe = async (req, res) => {
       return res.status(404).json({ success: false, message: "Clothe not found" });
     }
 
-    if (req.userRole === "seller" && String(existing.sellerId) !== String(req.userId)) {
+    if (req.userRole === ROLES.SELLER && String(existing.sellerId) !== String(req.userId)) {
       return res.status(403).json({
         success: false,
         message: "Access denied. You can only update your own products.",
       });
     }
 
-    const allowedFields = ["name", "description", "price", "category", "subCategory", "bestSeller"];
     const updates = {};
-    for (const field of allowedFields) {
+    for (const field of PRODUCT_CONFIG.UPDATABLE_FIELDS) {
       if (req.body[field] !== undefined) {
         updates[field] = field === "price" ? Number(req.body[field]) : req.body[field];
       }
@@ -111,7 +111,7 @@ const listClothe = async (req, res) => {
 
 const listPortalClothes = async (req, res) => {
   try {
-    const filter = req.userRole === "seller" ? { sellerId: String(req.userId) } : {};
+    const filter = req.userRole === ROLES.SELLER ? { sellerId: String(req.userId) } : {};
     const clothe = await clotheModel.find(filter);
     res.json({ success: true, clothe });
   } catch (error) {

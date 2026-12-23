@@ -1,15 +1,16 @@
 const jwt = require("jsonwebtoken");
+const { ROLES, JWT_CONFIG } = require("../config/constants");
 
 const tokenGenerator = (id, role) => {
-    return jwt.sign({ id, role }, process.env.JWT_SECRET, { expiresIn: "7d" });
+    return jwt.sign({ id, role }, process.env.JWT_SECRET, { expiresIn: JWT_CONFIG.EXPIRES_IN });
 };
 
 const admin = async (req, res) => {
     try {
         const { email, password } = req.body;
         if (email === process.env.ADMIN_EMAIL && password === process.env.ADMIN_PASSWORD) {
-            const token = tokenGenerator("env-admin", "admin");
-            res.json({ success: true, token, user: { name: "Admin", email, role: "admin" } });
+            const token = tokenGenerator(JWT_CONFIG.ENV_ADMIN_ID, ROLES.ADMIN);
+            res.json({ success: true, token, user: { name: JWT_CONFIG.ENV_ADMIN_NAME, email, role: ROLES.ADMIN } });
         } else {
             return res.json({
                 success: false,

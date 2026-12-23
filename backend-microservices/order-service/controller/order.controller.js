@@ -3,25 +3,14 @@ const axios = require("axios");
 const orderModel = require("../models/order.model");
 const { publishToQueue } = require("../service/rabbit");
 const Stripe = require("stripe");
-
-const HMAC_SECRET = process.env.HMAC_SECRET || "clotheonl-cod-hmac-secret";
-
-const canonicalStringify = (value) => {
-  if (value === null || typeof value !== "object") {
-    return JSON.stringify(value);
-  }
-  if (Array.isArray(value)) {
-    return "[" + value.map(canonicalStringify).join(",") + "]";
-  }
-  const keys = Object.keys(value).sort();
-  return (
-    "{" +
-    keys
-      .map((k) => JSON.stringify(k) + ":" + canonicalStringify(value[k]))
-      .join(",") +
-    "}"
-  );
-};
+const {
+  SERVICE_URLS,
+  SERVICE_ENDPOINTS,
+  SECURITY,
+  ROLES,
+  PAYMENT_METHODS,
+  STRIPE_CONFIG,
+} = require("../config/constants");
 
 const verifyHmacSha256 = (payload, providedSignature) => {
   if (!providedSignature || typeof providedSignature !== "string") {
@@ -29,12 +18,12 @@ const verifyHmacSha256 = (payload, providedSignature) => {
     throw new Error("Missing HMAC-SHA256 signature for order");
   }
   const expected = crypto
-    .createHmac("sha256", HMAC_SECRET)
+    .createHmac(SECURITY.HMAC_ALGORITHM, SECURITY.HMAC_SECRET)
     .update(canonicalStringify(payload))
-    .digest("hex");
+    .digest(SECURITY.HMAC_DIGEST);
 
-  const providedBuf = Buffer.from(providedSignature, "hex");
-  const expectedBuf = Buffer.from(expected, "hex");
+  const providedBuf = Buffer.from(providedSignature, SECURITY.HMAC_DIGEST);
+  const expectedBuf = Buffer.from(expected, SECURITY.HMAC_DIGEST);
 
   if (
     providedBuf.length !== expectedBuf.length ||
@@ -45,9 +34,6 @@ const verifyHmacSha256 = (payload, providedSignature) => {
   }
 };
 
-const userServiceUrl = process.env.USER_SERVICE_URL || "http://localhost:8001";
-const productServiceUrl = process.env.PRODUCT_SERVICE_URL || "http://localhost:8002";
-
 const extractToken = (req) =>
   req.headers.token ||
   (req.headers.authorization && req.headers.authorization.startsWith("Bearer ")
@@ -56,7 +42,7 @@ const extractToken = (req) =>
 
 const clearUserCart = async (token, userId) => {
   try {
-    const response = await fetch(`${userServiceUrl}/cart/clearcart`, {
+    const response = await fetch(`${SERVICE_URLS.USER_SERVICE}${SERVICE_ENDPOINTS.USER.CLEAR_CART}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -82,8 +68,6 @@ const clearUserCart = async (token, userId) => {
   }
 };
 
-const currency = "inr";
-const delivery_Fee = 50;
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 
@@ -133,7 +117,7 @@ const placedOrderStripe = async (req, res) => {
     address,
     amount,
     payment: false,
-    paymentMethod: "stripe",
+    paymentMethod: PAYMENT_METHODS.STRIPE,
   };
   try {
     verifyHmacSha256({ items, address, amount }, hmacSignature);
@@ -145,30 +129,30 @@ const placedOrderStripe = async (req, res) => {
 
     const line_items = items.map((item) => ({
       price_data: {
-        currency: currency,
+        currency: STRIPE_CONFIG.CURRENCY,
         product_data: {
           name: item.name,
         },
-        unit_amount: Math.round(Number(item.price) * 100),
+        unit_amount: Math.round(Number(item.price) * STRIPE_CONFIG.SUBUNIT_MULTIPLIER),
       },
       quantity: item.quantity,
     }));
     line_items.push({
       price_data: {
-        currency: currency,
+        currency: STRIPE_CONFIG.CURRENCY,
         product_data: {
-          name: "shipping",
+          name: STRIPE_CONFIG.SHIPPING_LABEL,
         },
-        unit_amount: delivery_Fee * 100,
+        unit_amount: STRIPE_CONFIG.DELIVERY_FEE * STRIPE_CONFIG.SUBUNIT_MULTIPLIER,
       },
       quantity: 1,
     });
-    const effectiveOrigin = origin || req.headers.origin || "http://localhost:5174";
+    const effectiveOrigin = origin || req.headers.origin || SERVICE_URLS.DEFAULT_FRONTEND_ORIGIN;
     const session = await stripe.checkout.sessions.create({
       success_url: `${effectiveOrigin}/verify?success=true&orderId=${newOrder._id}`,
       cancel_url: `${effectiveOrigin}/verify?success=false&orderId=${newOrder._id}`,
       line_items: line_items,
-      mode: "payment",
+      mode: STRIPE_CONFIG.CHECKOUT_MODE,
       client_reference_id: String(newOrder._id),
       metadata: {
         orderId: String(newOrder._id),
@@ -190,7 +174,7 @@ const placedOrderStripe = async (req, res) => {
 
 const getSellerProductIds = async (token) => {
   try {
-    const res = await axios.get(`${productServiceUrl}/clothes/myclothes`, {
+    const res = await axios.get(`${SERVICE_URLS.PRODUCT_SERVICE}${SERVICE_ENDPOINTS.PRODUCT.MY_CLOTHES}`, {
       headers: { token },
     });
     if (res.data?.success && Array.isArray(res.data.clothe)) {
@@ -205,7 +189,7 @@ const getSellerProductIds = async (token) => {
 const listOrder = async (req, res) => {
   try {
     const list = await orderModel.find({});
-    if (req.userRole !== "seller") {
+    if (req.userRole !== ROLES.SELLER) {
       return res.status(200).json({ success: true, orders: list });
     }
 
@@ -260,7 +244,7 @@ const updateStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: "Order not found" });
     }
 
-    if (req.userRole === "seller") {
+    if (req.userRole === ROLES.SELLER) {
       const token =
         req.headers.token ||
         (req.headers.authorization && req.headers.authorization.startsWith("Bearer ")
@@ -340,13 +324,13 @@ const stripeWebhook = async (req, res) => {
 
   try {
     if (
-      event.type === "checkout.session.completed" ||
-      event.type === "checkout.session.async_payment_succeeded"
+      event.type === STRIPE_CONFIG.WEBHOOK_EVENTS.CHECKOUT_COMPLETED ||
+      event.type === STRIPE_CONFIG.WEBHOOK_EVENTS.ASYNC_PAYMENT_SUCCEEDED
     ) {
       const session = event.data.object;
       const orderId = session.metadata?.orderId || session.client_reference_id;
 
-      if (orderId && session.payment_status === "paid") {
+      if (orderId && session.payment_status === STRIPE_CONFIG.PAYMENT_STATUS_PAID) {
         await orderModel.findByIdAndUpdate(orderId, { payment: true });
         console.log(`[Stripe Webhook] Payment marked paid: orderId=${orderId} sessionId=${session.id}`);
       } else {

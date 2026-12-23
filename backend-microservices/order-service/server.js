@@ -6,6 +6,7 @@ const connectDB=require("./db/connectDB");
 const orderRouter=require("./routes/order.routes");
 const rabbitMQ=require("./service/rabbit");
 const { start } = require("repl");
+const { PORT } = require("./config/constants");
 
 const app=express();
 
@@ -21,8 +22,8 @@ async function startServer(){
     try {
         await connectDB();
         await rabbitMQ.connect();
-        server.listen(8003,()=>{
-            console.log("Order Service is running on port 8003");
+        server.listen(PORT, () => {
+            console.log(`Order Service is running on port ${PORT}`);
         })
     } catch (error) {
         console.error("Error starting server:", error);

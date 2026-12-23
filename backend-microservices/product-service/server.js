@@ -9,6 +9,7 @@ const rabbitMQ = require("./service/rabbit");
 
 const router = require("./routes/admin.routes");
 const clotheRouter = require("./routes/clothe.routes");
+const { PORT, STATIC_UPLOADS_DIR } = require("./config/constants");
 
 const app = express();
 const server = http.createServer(app);
@@ -18,15 +19,15 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use("/admin", router);
 app.use("/clothes", clotheRouter);
-app.use("/images", express.static("uploads"));
+app.use("/images", express.static(STATIC_UPLOADS_DIR));
 
 async function startServer() {
   try {
     await connectDB();          // FIRST Mongo
     await rabbitMQ.connect();   // THEN RabbitMQ
 
-    server.listen(8002, () => {
-      console.log("Product Service running on port 8002");
+    server.listen(PORT, () => {
+      console.log(`Product Service running on port ${PORT}`);
     });
   } catch (err) {
     console.error("Failed to start Product Service:", err.message);

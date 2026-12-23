@@ -11,6 +11,7 @@ const {
 } = require("../controller/user.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const requireRole = require("../middleware/role.middleware");
+const { ROLES } = require("../config/constants");
 
 const userRouter = express.Router();
 userRouter.post("/register", userRegistration);
@@ -20,8 +21,8 @@ userRouter.put("/update", authMiddleware, userUpdate);
 userRouter.get("/get", authMiddleware, userGet);
 
 // Admin-only user management routes
-userRouter.get("/users", authMiddleware, requireRole("admin"), listUsers);
-userRouter.put("/users/:id/role", authMiddleware, requireRole("admin"), updateUserRole);
-userRouter.delete("/users/:id", authMiddleware, requireRole("admin"), deleteUser);
+userRouter.get("/users", authMiddleware, requireRole(ROLES.ADMIN), listUsers);
+userRouter.put("/users/:id/role", authMiddleware, requireRole(ROLES.ADMIN), updateUserRole);
+userRouter.delete("/users/:id", authMiddleware, requireRole(ROLES.ADMIN), deleteUser);
 
 module.exports = userRouter;
