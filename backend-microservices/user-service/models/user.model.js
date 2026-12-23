@@ -15,9 +15,17 @@ const userSchema=new Schema({
         type: String,
         required: true
     },
+    phone:{
+        type: String,
+        default: ""
+    },
+    address:{
+        type: String,
+        default: ""
+    },
     role:{
         type: String,
-        enum: ["user", "manager", "admin"],
+        enum: ["user", "seller", "admin"],
         default: "user"
     },
     cartData:{

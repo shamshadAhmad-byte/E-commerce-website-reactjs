@@ -1,6 +1,6 @@
 const axios = require("axios");
 const userServiceUrl = process.env.USER_SERVICE_URL || "http://localhost:8001";
-const ALLOWED_ROLES = ["admin", "manager"];
+const ALLOWED_ROLES = ["admin", "seller"];
 
 const adminMiddleware = async (req, res, next) => {
     try {
@@ -23,7 +23,7 @@ const adminMiddleware = async (req, res, next) => {
 
         const role = user.role || "user";
         if (!ALLOWED_ROLES.includes(role)) {
-            return res.status(403).json({ success: false, message: "Access denied. Admin or Manager role required." });
+            return res.status(403).json({ success: false, message: "Access denied. Admin or Seller role required." });
         }
 
         req.userId = user._id;

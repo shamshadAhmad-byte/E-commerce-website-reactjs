@@ -6,7 +6,7 @@ import { toast } from "react-toastify";
 
 const ROLE_STYLES = {
   admin: "bg-blue-100 text-blue-800 border-blue-200",
-  manager: "bg-purple-100 text-purple-800 border-purple-200",
+  seller: "bg-emerald-100 text-emerald-800 border-emerald-200",
   user: "bg-gray-100 text-gray-700 border-gray-200",
 };
 
@@ -97,7 +97,7 @@ function Users({ token, currentUserId }) {
         <div>
           <h2 className="text-xl font-bold text-gray-900">Users &amp; Roles</h2>
           <p className="text-xs text-gray-500 mt-0.5">
-            Manage user accounts and assign roles (User, Manager, Admin)
+            Manage user accounts and assign roles (User, Seller, Admin)
           </p>
         </div>
         <span className="text-xs font-medium text-gray-600 bg-gray-100 px-3 py-1 rounded-full self-start sm:self-auto">
@@ -151,7 +151,7 @@ function Users({ token, currentUserId }) {
                         className="border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs bg-white outline-none focus:border-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
                       >
                         <option value="user">User</option>
-                        <option value="manager">Manager</option>
+                        <option value="seller">Seller</option>
                         <option value="admin">Admin</option>
                       </select>
                     </td>

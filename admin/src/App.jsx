@@ -6,6 +6,7 @@ import Add from "./pages/Add";
 import List from "./pages/List";
 import Order from "./pages/Order";
 import Users from "./pages/Users";
+import Logout from "./pages/Logout";
 import Login from "./components/Login";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -23,13 +24,17 @@ function App() {
   });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const onLogout = useCallback(() => {
+  const clearSession = useCallback(() => {
     localStorage.removeItem("token");
     localStorage.removeItem("admin_user");
     setToken("");
     setUser(null);
-    navigate("/");
-  }, [navigate]);
+  }, []);
+
+  const handleLogoutClick = () => {
+    clearSession();
+    navigate("/logout");
+  };
 
   useEffect(() => {
     const verifySession = async () => {
@@ -40,24 +45,24 @@ function App() {
         });
         if (res.data?.success && res.data?.user) {
           const role = res.data.user.role || "user";
-          if (role !== "admin" && role !== "manager") {
-            toast.error("Access denied. Admin or Manager role required.");
-            onLogout();
+          if (!["admin", "seller"].includes(role)) {
+            toast.error("Access denied. Admin or Seller role required.");
+            clearSession();
             return;
           }
           setUser(res.data.user);
           localStorage.setItem("admin_user", JSON.stringify(res.data.user));
         } else {
-          onLogout();
+          clearSession();
         }
       } catch (err) {
         if (err.response?.status === 401 || err.response?.status === 403) {
-          onLogout();
+          clearSession();
         }
       }
     };
     verifySession();
-  }, [token, onLogout]);
+  }, [token, clearSession]);
 
   const navItemClass = ({ isActive }) =>
     `flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition duration-200 ${
@@ -70,13 +75,21 @@ function App() {
     return (
       <>
         <ToastContainer position="top-right" autoClose={3000} />
-        <Login setToken={setToken} setUser={setUser} />
+        <Routes>
+          <Route path="/logout" element={<Logout onLogout={clearSession} />} />
+          <Route path="/login" element={<Login setToken={setToken} setUser={setUser} />} />
+          <Route path="*" element={<Login setToken={setToken} setUser={setUser} />} />
+        </Routes>
       </>
     );
   }
 
-  const role = user?.role || "manager";
+  const role = user?.role || "seller";
   const isAdmin = role === "admin";
+  const roleBadgeClass =
+    role === "admin"
+      ? "bg-blue-100 text-blue-800"
+      : "bg-emerald-100 text-emerald-800";
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col text-gray-900">
@@ -114,11 +127,7 @@ function App() {
                 CloThe<span className="text-gray-900">OnL</span>
               </span>
               <span
-                className={`text-[11px] font-bold px-2 py-0.5 rounded-full uppercase ml-1 ${
-                  isAdmin
-                    ? "bg-blue-100 text-blue-800"
-                    : "bg-purple-100 text-purple-800"
-                }`}
+                className={`text-[11px] font-bold px-2 py-0.5 rounded-full uppercase ml-1 ${roleBadgeClass}`}
               >
                 {role} Panel
               </span>
@@ -132,7 +141,7 @@ function App() {
               </span>
             )}
             <button
-              onClick={onLogout}
+              onClick={handleLogoutClick}
               className="bg-gray-900 hover:bg-black text-white text-xs sm:text-sm font-medium px-4 py-2 rounded-xl transition shadow"
             >
               Logout
@@ -228,6 +237,7 @@ function App() {
                 )
               }
             />
+            <Route path="/logout" element={<Logout onLogout={clearSession} />} />
           </Routes>
         </main>
       </div>

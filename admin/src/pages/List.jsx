@@ -9,9 +9,12 @@ function List() {
   const [loading, setLoading] = useState(true);
 
   const fetchList = useCallback(async () => {
+    const token = localStorage.getItem("token");
     try {
       setLoading(true);
-      const response = await axios.get(`${url}/api/product/clothes/listclothe`);
+      const response = await axios.get(`${url}/api/product/clothes/myclothes`, {
+        headers: { token },
+      });
       if (response.data && response.data.success) {
         setList(response.data.clothe || []);
       } else {
@@ -19,7 +22,7 @@ function List() {
       }
     } catch (error) {
       console.error("Error fetching list:", error);
-      toast.error("Failed to fetch product list.");
+      toast.error(error.response?.data?.message || "Failed to fetch product list.");
     } finally {
       setLoading(false);
     }
@@ -44,7 +47,7 @@ function List() {
       }
     } catch (error) {
       console.error("Error removing product:", error);
-      toast.error("Failed to remove product.");
+      toast.error(error.response?.data?.message || "Failed to remove product.");
     }
   };
 

@@ -2,10 +2,10 @@ const jwt = require("jsonwebtoken");
 
 /**
  * Middleware factory to enforce role-based access in product-service.
- * Defaults to allowing "admin" and "manager" roles.
+ * Defaults to allowing "admin" and "seller" roles.
  */
 const requireRole = (...allowedRoles) => {
-    const roles = allowedRoles.length > 0 ? allowedRoles : ["admin", "manager"];
+    const roles = allowedRoles.length > 0 ? allowedRoles : ["admin", "seller"];
 
     return async (req, res, next) => {
         try {
@@ -53,7 +53,7 @@ const requireRole = (...allowedRoles) => {
     };
 };
 
-const adminAuth = requireRole("admin", "manager");
+const adminAuth = requireRole("admin", "seller");
 adminAuth.requireRole = requireRole;
 
 module.exports = adminAuth;

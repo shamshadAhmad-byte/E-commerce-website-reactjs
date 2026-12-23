@@ -10,5 +10,6 @@ const clotheSchema = new Schema({
   size: { type: Array, require: true },
   date: { type: Number, require: true },
   bestSeller: { type: Boolean, require: true },
+  sellerId: { type: String, default: null, index: true },
 });
 module.exports=mongoose.models.clothe || mongoose.model("clothe", clotheSchema);

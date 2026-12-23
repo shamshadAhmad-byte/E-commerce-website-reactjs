@@ -1,6 +1,7 @@
 const express = require("express");
 const {
     userRegistration,
+    sellerRegistration,
     userLogin,
     userUpdate,
     userGet,
@@ -13,6 +14,7 @@ const requireRole = require("../middleware/role.middleware");
 
 const userRouter = express.Router();
 userRouter.post("/register", userRegistration);
+userRouter.post("/seller/register", sellerRegistration);
 userRouter.post("/login", userLogin);
 userRouter.put("/update", authMiddleware, userUpdate);
 userRouter.get("/get", authMiddleware, userGet);

@@ -3,7 +3,7 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const validator = require("validator");
 
-const VALID_ROLES = ["user", "manager", "admin"];
+const VALID_ROLES = ["user", "seller", "admin"];
 
 const tokenGenerator = (userId, role) => {
     return jwt.sign({ id: userId, role }, process.env.JWT_SECRET, { expiresIn: "7d" });
@@ -73,6 +73,55 @@ const userRegistration = async (req, res) => {
     }
 };
 
+const sellerRegistration = async (req, res) => {
+    const { name, email, phone, address, password } = req.body;
+    try {
+        if (!name || !email || !phone || !address || !password) {
+            return res.json({ success: false, message: "All fields (name, email, phone, address, password) are required" });
+        }
+        if (!validator.isEmail(email)) {
+            return res.json({ success: false, message: "Please enter a valid email" });
+        }
+        if (String(phone).trim().length < 7) {
+            return res.json({ success: false, message: "Please enter a valid phone number" });
+        }
+        const existUser = await userModel.findOne({ email: email });
+        if (existUser) {
+            return res.json({ success: false, message: "User already exists" });
+        }
+        if (password.length < 8) {
+            return res.json({ success: false, message: "Please enter a strong password (min 8 characters)" });
+        }
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash(password, salt);
+        const newSeller = new userModel({
+            name: name.trim(),
+            email: email.trim(),
+            phone: String(phone).trim(),
+            address: address.trim(),
+            password: hashedPassword,
+            role: "seller",
+        });
+        await newSeller.save();
+        const token = tokenGenerator(newSeller._id, newSeller.role);
+        res.json({
+            success: true,
+            token,
+            user: {
+                _id: newSeller._id,
+                name: newSeller.name,
+                email: newSeller.email,
+                phone: newSeller.phone,
+                address: newSeller.address,
+                role: newSeller.role,
+            },
+        });
+    } catch (error) {
+        console.log(error);
+        res.json({ success: false, message: "Internal server error" });
+    }
+};
+
 const userLogin = async (req, res) => {
     const { email, password } = req.body;
     try {
@@ -93,6 +142,8 @@ const userLogin = async (req, res) => {
                 _id: existUser._id,
                 name: existUser.name,
                 email: existUser.email,
+                phone: existUser.phone || "",
+                address: existUser.address || "",
                 role: role,
             },
         });
@@ -199,6 +250,7 @@ const deleteUser = async (req, res) => {
 
 module.exports = {
     userRegistration,
+    sellerRegistration,
     userLogin,
     userUpdate,
     userGet,
