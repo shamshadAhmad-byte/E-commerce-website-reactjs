@@ -144,16 +144,21 @@ function Users({ token, currentUserId }) {
                       </span>
                     </td>
                     <td className="py-3 px-3">
-                      <select
-                        value={role}
-                        disabled={updatingId === u._id || isSelf}
-                        onChange={(e) => handleRoleChange(u._id, e.target.value)}
-                        className="border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs bg-white outline-none focus:border-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
-                      >
-                        <option value="user">User</option>
-                        <option value="seller">Seller</option>
-                        <option value="admin">Admin</option>
-                      </select>
+                      {role === "admin" ? (
+                        <span className="text-xs font-medium text-gray-500">
+                          Admin (Locked)
+                        </span>
+                      ) : (
+                        <select
+                          value={role}
+                          disabled={updatingId === u._id || isSelf}
+                          onChange={(e) => handleRoleChange(u._id, e.target.value)}
+                          className="border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs bg-white outline-none focus:border-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                        >
+                          <option value="user">User</option>
+                          <option value="seller">Seller</option>
+                        </select>
+                      )}
                     </td>
                     <td className="py-3 px-3 text-right">
                       <button

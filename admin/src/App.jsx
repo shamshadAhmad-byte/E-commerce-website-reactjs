@@ -6,6 +6,7 @@ import Add from "./pages/Add";
 import List from "./pages/List";
 import Order from "./pages/Order";
 import Users from "./pages/Users";
+import Profile from "./pages/Profile";
 import Logout from "./pages/Logout";
 import Login from "./components/Login";
 import { ToastContainer, toast } from "react-toastify";
@@ -136,9 +137,12 @@ function App() {
 
           <div className="flex items-center gap-3">
             {user?.name && (
-              <span className="hidden sm:inline text-xs text-gray-600 font-medium">
+              <NavLink
+                to="/profile"
+                className="hidden sm:inline text-xs text-gray-700 hover:text-blue-600 font-medium transition"
+              >
                 {user.name}
-              </span>
+              </NavLink>
             )}
             <button
               onClick={handleLogoutClick}
@@ -176,6 +180,16 @@ function App() {
               <img src={assets.order_icon} alt="Order" className="w-5 h-5 object-contain" />
               <span>Orders</span>
             </NavLink>
+            <NavLink
+              to="/profile"
+              onClick={() => setMobileNavOpen(false)}
+              className={navItemClass}
+            >
+              <span className="w-5 h-5 flex items-center justify-center font-bold text-xs">
+                👤
+              </span>
+              <span>Profile</span>
+            </NavLink>
             {isAdmin && (
               <NavLink
                 to="/users"
@@ -209,6 +223,12 @@ function App() {
               <img src={assets.order_icon} alt="Order" className="w-5 h-5 object-contain" />
               <span>Orders</span>
             </NavLink>
+            <NavLink to="/profile" className={navItemClass}>
+              <span className="w-5 h-5 flex items-center justify-center font-bold text-xs">
+                👤
+              </span>
+              <span>Profile</span>
+            </NavLink>
             {isAdmin && (
               <NavLink to="/users" className={navItemClass}>
                 <span className="w-5 h-5 flex items-center justify-center font-bold text-xs">
@@ -236,6 +256,10 @@ function App() {
                   <Navigate to="/add" replace />
                 )
               }
+            />
+            <Route
+              path="/profile"
+              element={<Profile token={token} user={user} setUser={setUser} />}
             />
             <Route path="/logout" element={<Logout onLogout={clearSession} />} />
           </Routes>

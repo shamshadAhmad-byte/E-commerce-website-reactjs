@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const userModel = require("../models/user.model");
 const { subscribeToQueue } = require("../service/rabbit");
 

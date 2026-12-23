@@ -4,6 +4,7 @@ const jwt = require("jsonwebtoken");
 const validator = require("validator");
 
 const VALID_ROLES = ["user", "seller", "admin"];
+const ASSIGNABLE_ROLES = ["user", "seller"];
 
 const tokenGenerator = (userId, role) => {
     return jwt.sign({ id: userId, role }, process.env.JWT_SECRET, { expiresIn: "7d" });
@@ -156,25 +157,73 @@ const userLogin = async (req, res) => {
 const userUpdate = async (req, res) => {
     try {
         const userId = req.userId;
+        const isSeller = req.userRole === "seller";
+        const updates = {};
 
-        if (req.body.name) {
-            await userModel.findByIdAndUpdate(userId, { name: req.body.name });
+        if (isSeller && (req.body.email !== undefined || req.body.phone !== undefined)) {
+            const currentUser = await userModel.findById(userId).select("email phone");
+            const emailChanged =
+                req.body.email !== undefined &&
+                currentUser &&
+                req.body.email.trim() !== currentUser.email;
+            const phoneChanged =
+                req.body.phone !== undefined &&
+                currentUser &&
+                String(req.body.phone).trim() !== (currentUser.phone || "");
+            if (emailChanged || phoneChanged) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Sellers cannot update email or phone number",
+                });
+            }
         }
-        if (req.body.email) {
+
+        if (req.body.name !== undefined && String(req.body.name).trim() !== "") {
+            updates.name = String(req.body.name).trim();
+        }
+        if (!isSeller && req.body.email !== undefined && String(req.body.email).trim() !== "") {
             if (!validator.isEmail(req.body.email)) {
                 return res.json({ success: false, message: "Please enter a valid email" });
             }
-            await userModel.findByIdAndUpdate(userId, { email: req.body.email });
+            const existingWithEmail = await userModel.findOne({
+                email: req.body.email.trim(),
+                _id: { $ne: userId },
+            });
+            if (existingWithEmail) {
+                return res.json({ success: false, message: "Email is already in use" });
+            }
+            updates.email = req.body.email.trim();
+        }
+        if (!isSeller && req.body.phone !== undefined) {
+            updates.phone = String(req.body.phone).trim();
+        }
+        if (req.body.address !== undefined) {
+            updates.address = String(req.body.address).trim();
         }
         if (req.body.password) {
+            if (req.body.currentPassword) {
+                const currentUser = await userModel.findById(userId);
+                const isMatch = currentUser && (await bcrypt.compare(req.body.currentPassword, currentUser.password));
+                if (!isMatch) {
+                    return res.json({ success: false, message: "Current password is incorrect" });
+                }
+            }
             if (req.body.password.length < 8) {
-                return res.json({ success: false, message: "please enter a strong password" });
+                return res.json({ success: false, message: "Please enter a strong password (min 8 characters)" });
             }
             const salt = await bcrypt.genSalt(10);
-            const hashedPassword = await bcrypt.hash(req.body.password, salt);
-            await userModel.findByIdAndUpdate(userId, { password: hashedPassword });
+            updates.password = await bcrypt.hash(req.body.password, salt);
         }
-        res.json({ success: true, message: "User updated successfully" });
+
+        const updatedUser = await userModel
+            .findByIdAndUpdate(userId, updates, { new: true })
+            .select("-password");
+
+        res.json({
+            success: true,
+            message: "Profile updated successfully",
+            user: updatedUser,
+        });
     } catch (error) {
         console.log(error);
         res.json({ success: false, message: "Internal server error" });
@@ -209,21 +258,23 @@ const updateUserRole = async (req, res) => {
         const targetUserId = req.params.id;
         const { role } = req.body;
 
-        if (!VALID_ROLES.includes(role)) {
+        if (role === "admin") {
+            return res.status(400).json({ success: false, message: "Only one admin account is allowed" });
+        }
+        if (!ASSIGNABLE_ROLES.includes(role)) {
             return res.status(400).json({ success: false, message: "Invalid role specified" });
         }
-        if (targetUserId === String(req.userId) && role !== "admin") {
-            return res.status(400).json({ success: false, message: "You cannot demote your own admin account" });
-        }
-
-        const updatedUser = await userModel
-            .findByIdAndUpdate(targetUserId, { role }, { new: true })
-            .select("-password");
-
-        if (!updatedUser) {
+        const targetUser = await userModel.findById(targetUserId).select("-password");
+        if (!targetUser) {
             return res.status(404).json({ success: false, message: "User not found" });
         }
-        res.json({ success: true, message: "User role updated successfully", user: updatedUser });
+        if (targetUser.role === "admin") {
+            return res.status(400).json({ success: false, message: "The single admin account cannot be demoted" });
+        }
+
+        targetUser.role = role;
+        await targetUser.save();
+        res.json({ success: true, message: "User role updated successfully", user: targetUser });
     } catch (error) {
         console.log(error);
         res.status(500).json({ success: false, message: "Internal server error" });

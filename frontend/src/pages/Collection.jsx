@@ -1,14 +1,19 @@
-import { useContext, useEffect, useState, useCallback } from "react";
+import { useContext, useEffect, useState, useCallback, useRef } from "react";
 import TextContent from "../components/TextContent";
 import { ShopContext } from "../contextStore/ShopContext";
 import ProductsItem from "../components/ProductsItem";
+
+const PAGE_SIZE = 8;
 
 function Collection() {
   const [category, setCategory] = useState([]);
   const [subCategory, setSubCategory] = useState([]);
   const [sorting, setSorting] = useState("default");
   const [filterProduct, setFilterProduct] = useState([]);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [showFilterMobile, setShowFilterMobile] = useState(false);
+  const loadMoreRef = useRef(null);
+  const hasScrolledRef = useRef(false);
 
   const { setShowPara, products, search, showSearch } = useContext(ShopContext);
 
@@ -58,11 +63,45 @@ function Collection() {
     }
 
     setFilterProduct(productCopy);
+    setVisibleCount(PAGE_SIZE);
+    hasScrolledRef.current = false;
   }, [products, search, showSearch, category, subCategory, sorting]);
 
   useEffect(() => {
     applyFilter();
   }, [applyFilter]);
+
+  // Track whether the user has actually scrolled down
+  useEffect(() => {
+    const handleScroll = () => {
+      if (window.scrollY > 0) {
+        hasScrolledRef.current = true;
+      }
+    };
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  // Load next page only after user scrolls down to the sentinel
+  useEffect(() => {
+    const target = loadMoreRef.current;
+    if (!target || visibleCount >= filterProduct.length) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasScrolledRef.current) {
+          setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, filterProduct.length));
+        }
+      },
+      { threshold: 0.1 }
+    );
+
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [visibleCount, filterProduct.length]);
+
+  const visibleProducts = filterProduct.slice(0, visibleCount);
+  const hasMore = visibleCount < filterProduct.length;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -101,7 +140,7 @@ function Collection() {
         <aside
           className={`${
             showFilterMobile ? "block" : "hidden"
-          } md:block w-full md:w-64 flex-shrink-0 space-y-6`}
+          } md:block w-full md:w-64 flex-shrink-0 space-y-6 md:sticky md:top-20 md:self-start md:max-h-[calc(100vh-6rem)] md:overflow-y-auto`}
         >
           {/* Categories */}
           <div className="border border-gray-200 rounded-xl p-5 bg-white shadow-sm">
@@ -168,17 +207,30 @@ function Collection() {
         {/* Product Grid */}
         <main className="flex-1">
           {filterProduct.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {filterProduct.map((item, index) => (
-                <ProductsItem
-                  key={item._id || index}
-                  id={item._id}
-                  name={item.name}
-                  price={item.price}
-                  image={item.image}
-                />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                {visibleProducts.map((item, index) => (
+                  <ProductsItem
+                    key={item._id || index}
+                    id={item._id}
+                    name={item.name}
+                    price={item.price}
+                    image={item.image}
+                  />
+                ))}
+              </div>
+
+              {/* Pagination Sentinel & Status */}
+              <div ref={loadMoreRef} className="mt-8 py-4 text-center text-xs text-gray-500">
+                {hasMore ? (
+                  <span>
+                    Showing {visibleProducts.length} of {filterProduct.length} products — Scroll down for more
+                  </span>
+                ) : (
+                  <span>Showing all {filterProduct.length} products</span>
+                )}
+              </div>
+            </>
           ) : (
             <div className="text-center py-16 bg-gray-50 rounded-xl border border-dashed border-gray-300">
               <p className="text-gray-500 text-base mb-2">No products matched your filters.</p>
