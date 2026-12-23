@@ -1,99 +1,172 @@
-E-Commerce Microservices Application:
+# E-Commerce Microservices Application
 
-A full-stack e-commerce application built using microservices architecture, with separate backend services and a modern frontend.
+## Live Deployments
 
-Project Overview:
+- **Customer Storefront (Frontend):** https://ecommerce-frontend-fms6.onrender.com
+- **Admin Dashboard:** https://ecommerce-admin-oyr8.onrender.com
 
-This project demonstrates how a real-world e-commerce system can be designed using independent microservices, where each service has its own responsibility and database.
+> **Note:** Backend services and static sites are hosted on Render's free tier, so initial requests after inactivity may take a few seconds to wake up.
 
-Key Goals:
+---
 
-  Scalability
-  Loose coupling
-  Independent deployment
-  Real-world backend architecture
+## Project Overview
 
-Architecture:
+A full-stack e-commerce platform built with a **microservices architecture**, featuring a React customer storefront, a React admin/seller dashboard, an Express API Gateway, and independent Node.js backend services for users, products, and orders.
 
-    Frontend (React)
-      |
-    API Gateway
-      |
-    ------------------------------------------------
-    | User Service | Product Service | Order Service |
-    ------------------------------------------------
-    (using same databse)
+### Key Goals
 
-Microservices Description:
+- **Scalability & Loose Coupling:** Independent services with clear domain boundaries.
+- **Event-Driven & REST Communication:** Inter-service communication via REST APIs and RabbitMQ (`amqplib`).
+- **Independent Deployment:** Configured for multi-service deployment on Render via [`render.yaml`](./render.yaml).
 
-🔹 User Service:
+---
 
-Responsible for user authentication and profile management.
+## Architecture
 
-Features:
+```text
+  Storefront (React)          Admin Dashboard (React)
+          \                             /
+           \                           /
+            v                         v
+            +-------------------------+
+            |       API Gateway       |  (/api/user, /api/product, /api/order, /images, /health)
+            +-------------------------+
+             /           |           \
+            v            v            v
+    +--------------+ +---------------+ +---------------+
+    | User Service | |Product Service| | Order Service |
+    +--------------+ +---------------+ +---------------+
+            |            |                   |
+            +------------+-------------------+
+                         |
+         MongoDB  |  RabbitMQ  |  Cloudinary  |  Stripe
+```
 
-User registration & login
-JWT authentication
-Role-based access (Admin / User)
-User profile & address management
+---
 
-Tech: Node.js Express MongoDB JWT
+## Services & Applications
 
+### 1. Customer Storefront (`frontend/`)
+- **Features:**
+  - User registration, login, and profile management (`/myprofile`)
+  - Product catalog browsing, search, filtering, and product detail pages (`/collection`, `/product/:productId`)
+  - Virtual clothe-warping preview (`/clothe-warping`)
+  - Shopping cart management (`/cart`)
+  - Checkout, order placement, Stripe payment verification, and order tracking (`/placeorder`, `/verify`, `/order`)
+- **Tech Stack:** React 18, React Router v7, Tailwind CSS, Axios, Lucide React, React Toastify, Vite
 
-🔹 Product Service:
+### 2. Admin Dashboard (`admin/`)
+- **Features:**
+  - Role-protected access (`admin` / `seller` roles)
+  - Add, list, and manage products
+  - Order management and status updates
+  - Real-time payment completion notifications via Server-Sent Events (SSE)
+  - User management and admin profile
+- **Tech Stack:** React 18, React Router v7, Tailwind CSS, Axios, React Toastify, Vite
 
-Handles product catalog and inventory.
+### 3. API Gateway (`backend-microservices/api-gateway/`)
+- **Responsibilities:**
+  - Single entry point routing `/api/user`, `/api/product`, `/api/order`, and `/images` to downstream services
+  - Dedicated SSE proxy for `/api/order/notifications`
+  - CORS, security headers (`helmet`), rate limiting support, and `/health` check
+- **Default Port:** `8000` (configurable via `PORT`)
 
-Features:
+### 4. User Service (`backend-microservices/user-service/`)
+- **Responsibilities:**
+  - User registration and authentication with `bcrypt` password hashing and `jsonwebtoken` (JWT)
+  - Role-based access control (`user`, `admin`, `seller`)
+  - User profile and address management
+  - RabbitMQ integration (`amqplib`)
+- **Tech Stack:** Node.js, Express 5, MongoDB (Mongoose), JWT, RabbitMQ
 
-Product CRUD
-Category management
-Stock management
-Product search & filter
+### 5. Product Service (`backend-microservices/product-service/`)
+- **Responsibilities:**
+  - Product catalog CRUD, categories, and stock management
+  - Image upload handling with `multer` and `cloudinary` (plus static `/uploads` serving)
+  - RabbitMQ integration (`amqplib`)
+- **Tech Stack:** Node.js, Express 5, MongoDB (Mongoose), Cloudinary, Multer, RabbitMQ
 
-Tech: Node.js, Express, MongoDB
+### 6. Order Service (`backend-microservices/order-service/`)
+- **Responsibilities:**
+  - Order creation, user/admin order listing, and order status tracking
+  - Stripe checkout and webhook handling (`stripe`)
+  - Real-time payment notification streaming (SSE)
+  - Inter-service communication with User and Product services via REST (`axios`) and RabbitMQ (`amqplib`)
+- **Tech Stack:** Node.js, Express 5, MongoDB (Mongoose), Stripe, Axios, RabbitMQ
 
-🔹 Order Service:
+---
 
-Manages order lifecycle and payments.
+## Project Structure
 
-Features:
+```text
+E-commerce-website-reactjs/
+├── frontend/                     # Customer storefront (React + Vite)
+├── admin/                        # Admin & seller dashboard (React + Vite)
+├── backend-microservices/
+│   ├── api-gateway/              # Express HTTP & SSE reverse proxy
+│   ├── user-service/             # Auth, users & profiles microservice
+│   ├── product-service/          # Catalog, inventory & Cloudinary uploads
+│   └── order-service/            # Orders, Stripe payments & SSE notifications
+├── render.yaml                   # Render Blueprint for all 6 services
+└── README.md
+```
 
-Create orders
-Fetch user orders
-Order status tracking
-Communication with Product Service
+---
 
-Tech: Node.js, Express, MongoDB, REST-based inter-service communication
+## Local Development Setup
 
+### Prerequisites
+- Node.js (v18+ recommended) and `npm`
+- MongoDB connection URI
+- RabbitMQ instance (e.g. CloudAMQP or local RabbitMQ)
+- Cloudinary account (for product images)
+- Stripe account (for payment processing)
 
-🖥️ Frontend
+### 1. Clone the repository
+```bash
+git clone <your-repo-url>
+cd E-commerce-website-reactjs
+```
 
-Features
+### 2. Configure environment variables
+Create `.env` files in each service directory as needed:
 
-User authentication
+- **`backend-microservices/user-service/.env`**
+  `MONGODB`, `RABBITMQ_URL`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `PORT`
+- **`backend-microservices/product-service/.env`**
+  `MONGODB`, `RABBITMQ_URL`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `PORT`
+- **`backend-microservices/order-service/.env`**
+  `MONGODB`, `RABBITMQ_URL`, `JWT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `HMAC_SECRET`, `USER_SERVICE_URL`, `PRODUCT_SERVICE_URL`, `FRONTEND_ORIGIN`, `PORT`
+- **`backend-microservices/api-gateway/.env`**
+  `USER_SERVICE_URL`, `PRODUCT_SERVICE_URL`, `ORDER_SERVICE_URL`, `PORT`
+- **`frontend/.env`**
+  `VITE_API_URL`, `VITE_PRODUCT_URL`, `VITE_HMAC_SECRET`
+- **`admin/.env`**
+  `VITE_API_URL`, `VITE_PRODUCT_URL`
 
-Product listing & search
+### 3. Install dependencies & run services
+Run `npm install` and `npm run dev` in each folder (`user-service`, `product-service`, `order-service`, `api-gateway`, `frontend`, and `admin`):
 
-Cart management
+```bash
+# Example for each backend service
+cd backend-microservices/api-gateway
+npm install
+npm run dev
 
-Order placement & tracking
+# Example for frontend / admin
+cd frontend
+npm install
+npm run dev
+```
 
-Tech: React, Tailwind CSS, Axios
+---
 
-ecommerce-microservices/
-│
-├── frontend/
-│
-|── backend-microservices
-|       |── api-gateway/
-|       │
-|       ├── user-service/
-|       │
-|       ├── product-service/
-|       │
-|       ├── order-service/
-|
-|──admin
+## Deployment
 
-
+This repository includes a [`render.yaml`](./render.yaml) Blueprint defining all six Render services:
+- `ecommerce-user-service`
+- `ecommerce-product-service`
+- `ecommerce-order-service`
+- `ecommerce-api-gateway`
+- `ecommerce-frontend`
+- `ecommerce-admin`
