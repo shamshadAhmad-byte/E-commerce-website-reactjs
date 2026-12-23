@@ -4,6 +4,7 @@ const dotenv=require("dotenv");
 dotenv.config();
 const connectDB=require("./db/connectDB");
 const userRoutes=require("./routes/user.routes");
+const { ensureDefaultAdmin }=require("./controller/user.controller");
 const cartRouter=require("./routes/cartData.routes");
 const rabbitMQ=require("./service/rabbit");
 
@@ -20,6 +21,7 @@ app.use("/cart",cartRouter);
 async function startServer(){
     try {
         await connectDB();
+        await ensureDefaultAdmin();
         await rabbitMQ.connect();
         server.listen(8001, ()=>{
             console.log("User service is running on port 8001");

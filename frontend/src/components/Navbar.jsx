@@ -4,13 +4,14 @@ import { assets } from "../../assets/assets";
 import { ShopContext } from "../contextStore/ShopContext";
 
 function Navbar() {
-  const { setShowSearch, getCart, navigate, token, setToken, setCartItems } = useContext(ShopContext);
+  const { setShowSearch, getCart, navigate, token, setToken, setCartItems, user, setUser } = useContext(ShopContext);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
 
   const logout = () => {
     localStorage.removeItem("token");
     setToken("");
+    if (setUser) setUser(null);
     if (setCartItems) setCartItems({});
     setProfileDropdownOpen(false);
     navigate("/login");
@@ -94,6 +95,14 @@ function Navbar() {
                     onClick={() => setProfileDropdownOpen(false)}
                   ></div>
                   <div className="absolute right-0 mt-2 w-48 bg-white border border-gray-100 rounded-lg shadow-xl py-2 z-20">
+                    {user && (
+                      <div className="px-4 py-2 border-b border-gray-100">
+                        <p className="text-xs font-semibold text-gray-900 truncate">{user.name}</p>
+                        <span className="inline-block mt-0.5 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                          {user.role || "user"}
+                        </span>
+                      </div>
+                    )}
                     <Link
                       to="/myprofile"
                       onClick={() => setProfileDropdownOpen(false)}

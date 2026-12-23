@@ -16,6 +16,7 @@ import "react-toastify/dist/ReactToastify.css";
 import MyProfile from "./pages/MyProfile";
 import Verify from "./pages/Verify";
 import ClotheWarping from "./pages/clothe-warping";
+import ProtectedRoute from "./components/ProtectedRoute";
 
 function App() {
   return (
@@ -30,11 +31,32 @@ function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/about" element={<About />} />
           <Route path="/cart" element={<Cart />} />
-          <Route path="/order" element={<Order />} />
+          <Route
+            path="/order"
+            element={
+              <ProtectedRoute>
+                <Order />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/product/:productId" element={<Product />} />
-          <Route path="/placeorder" element={<PlaceOrder />} />
+          <Route
+            path="/placeorder"
+            element={
+              <ProtectedRoute>
+                <PlaceOrder />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/contact" element={<Contact />} />
-          <Route path="/myprofile" element={<MyProfile />} />
+          <Route
+            path="/myprofile"
+            element={
+              <ProtectedRoute>
+                <MyProfile />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/verify" element={<Verify />} />
           <Route path="/clothe-warping" element={<ClotheWarping />} />
         </Routes>

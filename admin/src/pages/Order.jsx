@@ -8,6 +8,17 @@ function Order() {
   const [orderData, setOrderData] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const normalizeStatus = (s) => {
+    if (!s) return "order placed";
+    const lower = s.toLowerCase();
+    if (lower === "placed order" || lower === "order placed") return "order placed";
+    if (lower === "packing") return "packing";
+    if (lower === "shipped") return "shipped";
+    if (lower === "out for delivery") return "out for delivery";
+    if (lower === "delivered" || lower === "deliverd") return "delivered";
+    return lower;
+  };
+
   const getOrderData = useCallback(async () => {
     try {
       setLoading(true);
@@ -45,22 +56,41 @@ function Order() {
   }, []);
 
   const updateStatus = async (status, orderId) => {
+    if (!orderId) {
+      toast.error("Order ID is missing");
+      return;
+    }
     try {
       const token = localStorage.getItem("token");
-      const response = await axios.post(
-        `${url}/api/order/updatestatus`,
-        { orderId, status },
-        { headers: { token } }
-      );
-      if (response.data && response.data.success) {
+      let response;
+      try {
+        response = await axios.put(
+          `${url}/api/order/updatestatus`,
+          { orderId, status },
+          { headers: { token } }
+        );
+      } catch {
+        // Fallback to POST if needed
+        response = await axios.post(
+          `${url}/api/order/updatestatus`,
+          { orderId, status },
+          { headers: { token } }
+        );
+      }
+
+      if (response && response.data && response.data.success) {
         toast.success(`Status updated to: ${status}`);
-        getOrderData();
+        setOrderData((prev) =>
+          prev.map((item) =>
+            item._id === orderId ? { ...item, status } : item
+          )
+        );
       } else {
-        toast.error(response.data?.message || "Failed to update status");
+        toast.error(response?.data?.message || "Failed to update status");
       }
     } catch (error) {
       console.error("Update status error:", error);
-      toast.error("Error updating order status");
+      toast.error(error.response?.data?.message || "Error updating order status");
     }
   };
 
@@ -157,8 +187,8 @@ function Order() {
                 <div className="w-full lg:w-auto flex flex-row lg:flex-col items-center lg:items-end justify-between border-t lg:border-t-0 pt-3 lg:pt-0 gap-3">
                   <span className="text-xs text-gray-500 font-semibold uppercase">Status:</span>
                   <select
-                    className="border border-gray-300 bg-white px-3 py-2 text-sm font-medium rounded-lg outline-none focus:border-blue-500 shadow-sm transition cursor-pointer"
-                    value={order.status || "order placed"}
+                    className="border border-gray-300 bg-white px-3 py-2 text-sm font-medium rounded-lg outline-none focus:border-blue-500 shadow-sm transition cursor-pointer capitalize"
+                    value={normalizeStatus(order.status)}
                     onChange={(e) => updateStatus(e.target.value, order._id)}
                   >
                     <option value="order placed">Order Placed</option>

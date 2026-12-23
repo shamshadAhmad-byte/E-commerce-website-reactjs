@@ -1,30 +1,63 @@
-import { useEffect, useState } from "react";
-import { assets } from "./admin_assets/assets";
+import { useEffect, useState, useCallback } from "react";
+import { assets, url } from "./admin_assets/assets";
 import { Route, Routes, NavLink, useNavigate, Navigate } from "react-router-dom";
+import axios from "axios";
 import Add from "./pages/Add";
 import List from "./pages/List";
 import Order from "./pages/Order";
+import Users from "./pages/Users";
 import Login from "./components/Login";
-import { ToastContainer } from "react-toastify";
+import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 
 function App() {
   const navigate = useNavigate();
   const [token, setToken] = useState(localStorage.getItem("token") || "");
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem("admin_user");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  useEffect(() => {
-    const storedToken = localStorage.getItem("token");
-    if (storedToken && storedToken !== token) {
-      setToken(storedToken);
-    }
-  }, [token]);
-
-  const onLogout = () => {
+  const onLogout = useCallback(() => {
     localStorage.removeItem("token");
+    localStorage.removeItem("admin_user");
     setToken("");
+    setUser(null);
     navigate("/");
-  };
+  }, [navigate]);
+
+  useEffect(() => {
+    const verifySession = async () => {
+      if (!token) return;
+      try {
+        const res = await axios.get(`${url}/api/user/get`, {
+          headers: { token },
+        });
+        if (res.data?.success && res.data?.user) {
+          const role = res.data.user.role || "user";
+          if (role !== "admin" && role !== "manager") {
+            toast.error("Access denied. Admin or Manager role required.");
+            onLogout();
+            return;
+          }
+          setUser(res.data.user);
+          localStorage.setItem("admin_user", JSON.stringify(res.data.user));
+        } else {
+          onLogout();
+        }
+      } catch (err) {
+        if (err.response?.status === 401 || err.response?.status === 403) {
+          onLogout();
+        }
+      }
+    };
+    verifySession();
+  }, [token, onLogout]);
 
   const navItemClass = ({ isActive }) =>
     `flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition duration-200 ${
@@ -37,10 +70,13 @@ function App() {
     return (
       <>
         <ToastContainer position="top-right" autoClose={3000} />
-        <Login setToken={setToken} />
+        <Login setToken={setToken} setUser={setUser} />
       </>
     );
   }
+
+  const role = user?.role || "manager";
+  const isAdmin = role === "admin";
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col text-gray-900">
@@ -77,13 +113,24 @@ function App() {
               <span className="text-xl font-bold tracking-tight text-blue-600">
                 CloThe<span className="text-gray-900">OnL</span>
               </span>
-              <span className="bg-blue-100 text-blue-800 text-[11px] font-bold px-2 py-0.5 rounded-full uppercase ml-1">
-                Admin Panel
+              <span
+                className={`text-[11px] font-bold px-2 py-0.5 rounded-full uppercase ml-1 ${
+                  isAdmin
+                    ? "bg-blue-100 text-blue-800"
+                    : "bg-purple-100 text-purple-800"
+                }`}
+              >
+                {role} Panel
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
+            {user?.name && (
+              <span className="hidden sm:inline text-xs text-gray-600 font-medium">
+                {user.name}
+              </span>
+            )}
             <button
               onClick={onLogout}
               className="bg-gray-900 hover:bg-black text-white text-xs sm:text-sm font-medium px-4 py-2 rounded-xl transition shadow"
@@ -120,6 +167,18 @@ function App() {
               <img src={assets.order_icon} alt="Order" className="w-5 h-5 object-contain" />
               <span>Orders</span>
             </NavLink>
+            {isAdmin && (
+              <NavLink
+                to="/users"
+                onClick={() => setMobileNavOpen(false)}
+                className={navItemClass}
+              >
+                <span className="w-5 h-5 flex items-center justify-center font-bold text-xs">
+                  👥
+                </span>
+                <span>Users &amp; Roles</span>
+              </NavLink>
+            )}
           </div>
         )}
       </header>
@@ -141,6 +200,14 @@ function App() {
               <img src={assets.order_icon} alt="Order" className="w-5 h-5 object-contain" />
               <span>Orders</span>
             </NavLink>
+            {isAdmin && (
+              <NavLink to="/users" className={navItemClass}>
+                <span className="w-5 h-5 flex items-center justify-center font-bold text-xs">
+                  👥
+                </span>
+                <span>Users &amp; Roles</span>
+              </NavLink>
+            )}
           </div>
         </aside>
 
@@ -151,6 +218,16 @@ function App() {
             <Route path="/add" element={<Add />} />
             <Route path="/list" element={<List />} />
             <Route path="/order" element={<Order />} />
+            <Route
+              path="/users"
+              element={
+                isAdmin ? (
+                  <Users token={token} currentUserId={user?._id} />
+                ) : (
+                  <Navigate to="/add" replace />
+                )
+              }
+            />
           </Routes>
         </main>
       </div>

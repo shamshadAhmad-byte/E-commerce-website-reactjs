@@ -4,7 +4,7 @@ import { useState } from "react";
 import { url, assets } from "../admin_assets/assets";
 import { toast } from "react-toastify";
 
-function Login({ setToken }) {
+function Login({ setToken, setUser }) {
   const [data, setData] = useState({
     email: "",
     password: "",
@@ -20,13 +20,21 @@ function Login({ setToken }) {
     e.preventDefault();
     try {
       setLoading(true);
-      const response = await axios.post(`${url}/api/product/admin`, data);
+      const response = await axios.post(`${url}/api/user/login`, data);
       if (response.data && response.data.success) {
+        const user = response.data.user;
+        const role = user?.role || "user";
+        if (role !== "admin" && role !== "manager") {
+          toast.error("Access denied. Admin or Manager role required.");
+          return;
+        }
         localStorage.setItem("token", response.data.token);
+        localStorage.setItem("admin_user", JSON.stringify(user));
         setToken(response.data.token);
-        toast.success("Welcome, Admin!");
+        setUser(user);
+        toast.success(`Welcome, ${role === "admin" ? "Admin" : "Manager"}!`);
       } else {
-        toast.error(response.data.message || "Invalid Admin Credentials");
+        toast.error(response.data.message || "Invalid Credentials");
       }
     } catch (error) {
       console.error("Admin login error:", error);
@@ -47,8 +55,8 @@ function Login({ setToken }) {
               className="w-8 h-8 object-contain brightness-0 invert"
             />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">CloTheOnL Admin</h1>
-          <p className="text-xs text-gray-500 mt-1">Management Portal Dashboard</p>
+          <h1 className="text-2xl font-bold text-gray-900">CloTheOnL Portal</h1>
+          <p className="text-xs text-gray-500 mt-1">Admin &amp; Manager Dashboard</p>
         </div>
 
         <form className="space-y-4" onSubmit={onSubmitHandle}>
@@ -57,7 +65,7 @@ function Login({ setToken }) {
               htmlFor="email"
               className="block mb-1.5 text-xs font-semibold text-gray-700"
             >
-              Admin Email
+              Email Address
             </label>
             <input
               type="email"
@@ -93,7 +101,7 @@ function Login({ setToken }) {
             disabled={loading}
             className="w-full text-white bg-blue-600 hover:bg-blue-700 font-medium rounded-xl text-sm px-5 py-2.5 text-center transition shadow disabled:bg-gray-400 mt-2"
           >
-            {loading ? "Authenticating..." : "Sign In to Admin"}
+            {loading ? "Authenticating..." : "Sign In to Portal"}
           </button>
         </form>
       </div>
@@ -103,6 +111,7 @@ function Login({ setToken }) {
 
 Login.propTypes = {
   setToken: PropTypes.func.isRequired,
+  setUser: PropTypes.func.isRequired,
 };
 
 export default Login;

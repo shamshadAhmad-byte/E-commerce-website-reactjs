@@ -15,10 +15,15 @@ const userSchema=new Schema({
         type: String,
         required: true
     },
+    role:{
+        type: String,
+        enum: ["user", "manager", "admin"],
+        default: "user"
+    },
     cartData:{
         type: Object,
         default: {}
     }
-})
+}, { timestamps: true })
 
 module.exports=mongoose.models.user || mongoose.model("user", userSchema);

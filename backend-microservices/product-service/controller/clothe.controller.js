@@ -26,7 +26,7 @@ const addClothe = async (req, res) => {
     res.json({ success: true, message: "successful add clothe" });
   } catch (error) {
     console.log(error);
-    res.json({ success: false, message: " Server Error" });
+    res.json({ success: false, message: "Internal server error" });
   }
 };
 const removeClothe = async (req, res) => {
@@ -43,7 +43,7 @@ const removeClothe = async (req, res) => {
     res.json({ success: true, message: "remove successful" });
   } catch (error) {
     console.log(error);
-    res.json({ success: false, message: "Server Error" });
+    res.json({ success: false, message: "Internal server error" });
   }
 };
 const listClothe = async (req, res) => {
@@ -52,7 +52,7 @@ const listClothe = async (req, res) => {
     res.json({ success: true, clothe: clothe });
   } catch (error) {
     console.log(error);
-    res.json({ success: false, message: "Server Error" });
+    res.json({ success: false, message: "Internal server error" });
   }
 };
 const getClotheById=async(req,res)=>{
@@ -67,7 +67,8 @@ const getClotheById=async(req,res)=>{
     }
     res.json({success: true, clothe: clothe});
   } catch (error) {
-    
+    console.log(error);
+    res.json({ success: false, message: "Internal server error" });
   }
 }
 module.exports={addClothe,removeClothe,listClothe,getClotheById};

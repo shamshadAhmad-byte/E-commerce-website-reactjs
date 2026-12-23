@@ -4,7 +4,7 @@ import { toast } from "react-toastify";
 import axios from "axios";
 
 export default function Login() {
-  const { url, navigate, setToken, token } = useContext(ShopContext);
+  const { url, navigate, setToken, token, setUser } = useContext(ShopContext);
   const [mode, setMode] = useState("login"); // 'login' or 'signup'
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState({
@@ -28,6 +28,9 @@ export default function Login() {
       if (response.data.success) {
         localStorage.setItem("token", response.data.token);
         setToken(response.data.token);
+        if (response.data.user && setUser) {
+          setUser(response.data.user);
+        }
         toast.success(mode === "login" ? "Logged in successfully!" : "Account created successfully!");
         setData({ name: "", email: "", password: "" });
         navigate("/");

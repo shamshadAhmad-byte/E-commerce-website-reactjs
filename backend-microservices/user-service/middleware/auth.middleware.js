@@ -1,21 +1,32 @@
-const jwt=require("jsonwebtoken");
+const jwt = require("jsonwebtoken");
+const userModel = require("../models/user.model");
 
-const authMiddleware=async(req,res,next)=>{
-    const {token}=req.headers;
-    if(!token){
-        return res.json({success: false, message: "Invalid token", });
+const authMiddleware = async (req, res, next) => {
+    const token =
+        req.headers.token ||
+        (req.headers.authorization && req.headers.authorization.startsWith("Bearer ")
+            ? req.headers.authorization.split(" ")[1]
+            : null);
+
+    if (!token) {
+        return res.status(401).json({ success: false, message: "Invalid token", errorCode: "30001" });
     }
-    try{
-        console.log("JWT_SECRET being used:", process.env.JWT_SECRET);
-        const decode=jwt.verify(token, process.env.JWT_SECRET);
-        console.log("Token decoded successfully:", decode);
-        req.userId=decode.id;
-        if(!req.body) req.body={};
-        req.body.userId=decode.id;
-        next()
-    }catch(error){
+    try {
+        const decode = jwt.verify(token, process.env.JWT_SECRET);
+        req.userId = decode.id;
+        if (decode.role) {
+            req.userRole = decode.role;
+        } else {
+            const user = await userModel.findById(decode.id).select("role");
+            req.userRole = user ? user.role : "user";
+        }
+        if (!req.body) req.body = {};
+        req.body.userId = decode.id;
+        next();
+    } catch (error) {
         console.log("JWT verification error:", error.message);
-        res.json({success: false, message: "Invalid or expired token. Please login again."})
+        return res.status(401).json({ success: false, message: "Invalid or expired token. Please login again.", errorCode: "30002" });
     }
-}
-module.exports=authMiddleware;
+};
+
+module.exports = authMiddleware;

@@ -106,7 +106,10 @@ function MyProfile() {
             {user?.name ? user.name.charAt(0).toUpperCase() : "U"}
           </div>
           <h2 className="font-bold text-lg text-gray-900">{user?.name || "User"}</h2>
-          <p className="text-sm text-gray-500 mb-6">{user?.email || "No email"}</p>
+          <p className="text-sm text-gray-500 mb-2">{user?.email || "No email"}</p>
+          <span className="inline-block text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 mb-6">
+            {user?.role || "user"}
+          </span>
 
           <div className="w-full space-y-2 border-t border-gray-100 pt-4 text-sm font-medium">
             <Link

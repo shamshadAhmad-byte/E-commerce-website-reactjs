@@ -14,7 +14,8 @@ orderRouter.get("/listorders",adminMiddleware,listOrder);
 orderRouter.get("/userorder",userMiddleware,userOrder);
 
 //verify and update order status
-orderRouter.put("/updatestatus",adminMiddleware,updateStatus);
-orderRouter.post("/verifyorder",userMiddleware,verifyOrder);
+orderRouter.put("/updatestatus", adminMiddleware, updateStatus);
+orderRouter.post("/updatestatus", adminMiddleware, updateStatus);
+orderRouter.post("/verifyorder", userMiddleware, verifyOrder);
 
 module.exports=orderRouter;

@@ -17,6 +17,7 @@ const ShopContextProvider = ({ children }) => {
   const [cartItems, setCartItems] = useState({});
   const [selectClothe, setSelectClothe] = useState("");
   const [token, setToken] = useState(localStorage.getItem("token") || "");
+  const [user, setUser] = useState(null);
   const url = "http://localhost:8000";
   const url1 = "http://localhost:8002";
   const navigate = useNavigate();
@@ -165,6 +166,23 @@ const ShopContextProvider = ({ children }) => {
     }
   }, [url]);
 
+  const getUserProfile = useCallback(async (authToken) => {
+    try {
+      const response = await axios.get(`${url}/api/user/get`, {
+        headers: { token: authToken },
+      });
+      if (response.data?.success && response.data?.user) {
+        setUser(response.data.user);
+      }
+    } catch (error) {
+      if (error.response?.status === 401) {
+        localStorage.removeItem("token");
+        setToken("");
+        setUser(null);
+      }
+    }
+  }, [url]);
+
   useEffect(() => {
     getProductData();
   }, [getProductData]);
@@ -174,10 +192,12 @@ const ShopContextProvider = ({ children }) => {
     if (storedToken) {
       setToken(storedToken);
       getCartData(storedToken);
+      getUserProfile(storedToken);
     } else {
       setCartItems({});
+      setUser(null);
     }
-  }, [token, getCartData]);
+  }, [token, getCartData, getUserProfile]);
 
   const contextValue = {
     products,
@@ -199,6 +219,9 @@ const ShopContextProvider = ({ children }) => {
     navigate,
     token,
     setToken,
+    user,
+    setUser,
+    userRole: user?.role || "",
     selectClothe,
     setSelectClothe,
     getProductData,
