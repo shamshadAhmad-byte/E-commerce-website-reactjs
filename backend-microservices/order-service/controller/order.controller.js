@@ -2,6 +2,12 @@ const crypto = require("crypto");
 const axios = require("axios");
 const orderModel = require("../models/order.model");
 const { publishToQueue } = require("../service/rabbit");
+const {
+  formatSseMessage,
+  addClient,
+  removeClient,
+  notifyUser,
+} = require("../service/notification");
 const Stripe = require("stripe");
 const {
   SERVICE_URLS,
@@ -348,8 +354,24 @@ const stripeWebhook = async (req, res) => {
       const orderId = session.metadata?.orderId || session.client_reference_id;
 
       if (orderId && session.payment_status === STRIPE_CONFIG.PAYMENT_STATUS_PAID) {
-        await orderModel.findByIdAndUpdate(orderId, { payment: true });
+        const updatedOrder = await orderModel.findByIdAndUpdate(
+          orderId,
+          { payment: true },
+          { new: true }
+        );
         console.log(`[Stripe Webhook] Payment marked paid: orderId=${orderId} sessionId=${session.id}`);
+
+        const targetUserId = session.metadata?.userId || updatedOrder?.userId;
+        if (targetUserId) {
+          notifyUser(targetUserId, "payment_completed", {
+            type: "PAYMENT_COMPLETED",
+            orderId: String(orderId),
+            amount: updatedOrder?.amount,
+            message: "Your payment is successfully completed.",
+            timestamp: new Date().toISOString(),
+          });
+          console.log(`[Stripe Webhook] Notification sent to frontend: userId=${targetUserId} orderId=${orderId}`);
+        }
       } else {
         console.warn(`[Stripe Webhook] Skipped payment update: orderId=${orderId || "missing"} payment_status=${session.payment_status}`);
       }
@@ -362,4 +384,47 @@ const stripeWebhook = async (req, res) => {
   }
 };
 
-module.exports = { placedOrderCOD, placedOrderStripe, listOrder, userOrder, updateStatus, verifyOrder, stripeWebhook };
+const streamNotifications = async (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  if (typeof res.flushHeaders === "function") {
+    res.flushHeaders();
+  }
+
+  const userId = String(req.userId);
+  res.write(formatSseMessage("connected", { userId }));
+  addClient(userId, res);
+
+  const { orderId } = req.query || {};
+  if (orderId) {
+    try {
+      const order = await orderModel.findOne({ _id: orderId, userId });
+      if (order && order.payment === true) {
+        res.write(
+          formatSseMessage("payment_completed", {
+            type: "PAYMENT_COMPLETED",
+            orderId: String(order._id),
+            amount: order.amount,
+            message: "Your payment is successfully completed.",
+            timestamp: new Date().toISOString(),
+          })
+        );
+      }
+    } catch (err) {
+      console.warn(`[Notification] Failed checking orderId=${orderId} for userId=${userId}:`, err.message);
+    }
+  }
+
+  const heartbeat = setInterval(() => {
+    res.write(": heartbeat\n\n");
+  }, 25000);
+
+  req.on("close", () => {
+    clearInterval(heartbeat);
+    removeClient(userId, res);
+  });
+};
+
+module.exports = { placedOrderCOD, placedOrderStripe, listOrder, userOrder, updateStatus, verifyOrder, stripeWebhook, streamNotifications };

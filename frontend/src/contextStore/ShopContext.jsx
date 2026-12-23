@@ -1,9 +1,10 @@
-import { createContext, useEffect, useState, useCallback } from "react";
+import { createContext, useEffect, useState, useCallback, useRef } from "react";
 import PropTypes from "prop-types";
 import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { products as defaultProducts } from "../../assets/assets";
+import { subscribeToPaymentNotifications } from "../utils/paymentNotifications";
 
 /* eslint-disable-next-line react-refresh/only-export-components */
 export const ShopContext = createContext();
@@ -18,6 +19,7 @@ const ShopContextProvider = ({ children }) => {
   const [selectClothe, setSelectClothe] = useState("");
   const [token, setToken] = useState(localStorage.getItem("token") || "");
   const [user, setUser] = useState(null);
+  const notifiedOrdersRef = useRef(new Set());
   const url = "http://localhost:8000";
   const url1 = "http://localhost:8002";
   const navigate = useNavigate();
@@ -199,6 +201,52 @@ const ShopContextProvider = ({ children }) => {
     }
   }, [token, getCartData, getUserProfile]);
 
+  const markOrderNotified = useCallback((orderId) => {
+    if (!orderId) return false;
+    const key = String(orderId);
+    if (notifiedOrdersRef.current.has(key)) return false;
+    notifiedOrdersRef.current.add(key);
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (!token) return undefined;
+
+    const controller = new AbortController();
+    let reconnectTimer = null;
+    let isActive = true;
+
+    const connect = async () => {
+      await subscribeToPaymentNotifications({
+        url,
+        token,
+        signal: controller.signal,
+        onPaymentCompleted: (data) => {
+          if (markOrderNotified(data?.orderId)) {
+            setCartItems({});
+            toast.success(data?.message || "Your payment is successfully completed.");
+          }
+        },
+        onError: () => {
+          if (isActive && !controller.signal.aborted) {
+            reconnectTimer = setTimeout(connect, 5000);
+          }
+        },
+      });
+      if (isActive && !controller.signal.aborted) {
+        reconnectTimer = setTimeout(connect, 5000);
+      }
+    };
+
+    connect();
+
+    return () => {
+      isActive = false;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      controller.abort();
+    };
+  }, [token, url, markOrderNotified]);
+
   const contextValue = {
     products,
     currency,
@@ -225,6 +273,7 @@ const ShopContextProvider = ({ children }) => {
     selectClothe,
     setSelectClothe,
     getProductData,
+    markOrderNotified,
   };
 
   return (
