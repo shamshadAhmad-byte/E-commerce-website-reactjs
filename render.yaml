@@ -83,10 +83,7 @@ services:
           name: ecommerce-product-service
           property: host
       - key: FRONTEND_ORIGIN
-        fromService:
-          type: web
-          name: ecommerce-frontend
-          property: host
+        sync: false
 
   - type: web
     name: ecommerce-api-gateway
