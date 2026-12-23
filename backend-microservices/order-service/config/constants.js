@@ -1,15 +1,15 @@
 const PORT = Number(process.env.PORT) || 8003;
 
-const normalizeServiceUrl = (value, fallback) => {
-  const raw = (value || fallback || "").trim();
-  if (!raw) return fallback;
+const normalizeServiceUrl = (value) => {
+  const raw = (value || "").trim();
+  if (!raw) return "";
   return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
 };
 
 const SERVICE_URLS = {
-  USER_SERVICE: normalizeServiceUrl(process.env.USER_SERVICE_URL, "http://localhost:8001"),
-  PRODUCT_SERVICE: normalizeServiceUrl(process.env.PRODUCT_SERVICE_URL, "http://localhost:8002"),
-  DEFAULT_FRONTEND_ORIGIN: normalizeServiceUrl(process.env.FRONTEND_ORIGIN, "http://localhost:5174"),
+  USER_SERVICE: normalizeServiceUrl(process.env.USER_SERVICE_URL),
+  PRODUCT_SERVICE: normalizeServiceUrl(process.env.PRODUCT_SERVICE_URL),
+  DEFAULT_FRONTEND_ORIGIN: normalizeServiceUrl(process.env.FRONTEND_ORIGIN),
 };
 
 const SERVICE_ENDPOINTS = {
@@ -23,7 +23,7 @@ const SERVICE_ENDPOINTS = {
 };
 
 const SECURITY = {
-  HMAC_SECRET: process.env.HMAC_SECRET || "clotheonl-cod-hmac-secret",
+  HMAC_SECRET: process.env.HMAC_SECRET || "",
   HMAC_ALGORITHM: "sha256",
   HMAC_DIGEST: "hex",
 };

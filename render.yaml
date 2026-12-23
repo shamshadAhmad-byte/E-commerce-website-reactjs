@@ -131,6 +131,11 @@ services:
           type: web
           name: ecommerce-api-gateway
           property: host
+      - key: VITE_PRODUCT_URL
+        fromService:
+          type: web
+          name: ecommerce-product-service
+          property: host
       - key: VITE_HMAC_SECRET
         sync: false
 
@@ -149,4 +154,9 @@ services:
         fromService:
           type: web
           name: ecommerce-api-gateway
+          property: host
+      - key: VITE_PRODUCT_URL
+        fromService:
+          type: web
+          name: ecommerce-product-service
           property: host

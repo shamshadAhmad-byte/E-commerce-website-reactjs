@@ -1,17 +1,16 @@
-const normalizeEnvUrl = (value, fallback) => {
-  const raw = (value || fallback || "").trim();
-  if (!raw) return fallback;
+const normalizeEnvUrl = (value) => {
+  const raw = (value || "").trim();
+  if (!raw) return "";
   return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
 };
 
 const DEFAULT_IMAGE_BASE_URL = normalizeEnvUrl(
   import.meta.env.VITE_PRODUCT_URL || import.meta.env.VITE_API_URL,
-  "http://localhost:8002"
 );
 
 export const getImageUrl = (image, defaultUrl = DEFAULT_IMAGE_BASE_URL) => {
   if (!image) return "";
-  
+
   // If array, take first item
   const img = Array.isArray(image) ? image[0] : image;
   if (!img) return "";

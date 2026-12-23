@@ -11,14 +11,11 @@ export const assets = {
   upload_area,
   parcel_icon,
 };
-const normalizeEnvUrl = (value, fallback) => {
-  const raw = (value || fallback || "").trim();
-  if (!raw) return fallback;
+const normalizeEnvUrl = (value) => {
+  const raw = (value || "").trim();
+  if (!raw) return "";
   return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
 };
 
-export const url = normalizeEnvUrl(import.meta.env.VITE_API_URL, "http://localhost:8000");
-export const url1 = normalizeEnvUrl(
-  import.meta.env.VITE_PRODUCT_URL || import.meta.env.VITE_API_URL,
-  "http://localhost:8002"
-);
+export const url = normalizeEnvUrl(import.meta.env.VITE_API_URL);
+export const url1 = normalizeEnvUrl(import.meta.env.VITE_PRODUCT_URL);

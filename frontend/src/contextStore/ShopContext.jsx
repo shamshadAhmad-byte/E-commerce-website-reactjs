@@ -20,16 +20,13 @@ const ShopContextProvider = ({ children }) => {
   const [token, setToken] = useState(localStorage.getItem("token") || "");
   const [user, setUser] = useState(null);
   const notifiedOrdersRef = useRef(new Set());
-  const normalizeEnvUrl = (value, fallback) => {
-    const raw = (value || fallback || "").trim();
-    if (!raw) return fallback;
+  const normalizeEnvUrl = (value) => {
+    const raw = (value || "").trim();
+    if (!raw) return "";
     return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
   };
-  const url = normalizeEnvUrl(import.meta.env.VITE_API_URL, "http://localhost:8000");
-  const url1 = normalizeEnvUrl(
-    import.meta.env.VITE_PRODUCT_URL || import.meta.env.VITE_API_URL,
-    "http://localhost:8002"
-  );
+  const url = normalizeEnvUrl(import.meta.env.VITE_API_URL);
+  const url1 = normalizeEnvUrl(import.meta.env.VITE_PRODUCT_URL);
   const navigate = useNavigate();
 
   const addCartData = async (itemId, size) => {
