@@ -12,6 +12,7 @@ const app=express();
 const server=http.createServer(app);
 
 
+app.use("/webhook", express.raw({ type: "application/json" }));
 app.use(express.json());
 app.use(express.urlencoded({extended: true}));
 

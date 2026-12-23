@@ -1,7 +1,49 @@
+const crypto = require("crypto");
 const axios = require("axios");
 const orderModel = require("../models/order.model");
 const { publishToQueue } = require("../service/rabbit");
 const Stripe = require("stripe");
+
+const HMAC_SECRET = process.env.HMAC_SECRET || "clotheonl-cod-hmac-secret";
+
+const canonicalStringify = (value) => {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return "[" + value.map(canonicalStringify).join(",") + "]";
+  }
+  const keys = Object.keys(value).sort();
+  return (
+    "{" +
+    keys
+      .map((k) => JSON.stringify(k) + ":" + canonicalStringify(value[k]))
+      .join(",") +
+    "}"
+  );
+};
+
+const verifyHmacSha256 = (payload, providedSignature) => {
+  if (!providedSignature || typeof providedSignature !== "string") {
+    console.warn("[HMAC] Missing HMAC-SHA256 signature for order");
+    throw new Error("Missing HMAC-SHA256 signature for order");
+  }
+  const expected = crypto
+    .createHmac("sha256", HMAC_SECRET)
+    .update(canonicalStringify(payload))
+    .digest("hex");
+
+  const providedBuf = Buffer.from(providedSignature, "hex");
+  const expectedBuf = Buffer.from(expected, "hex");
+
+  if (
+    providedBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(providedBuf, expectedBuf)
+  ) {
+    console.warn("[HMAC] Order data tampering detected: invalid signature");
+    throw new Error("Order data tampering detected: invalid HMAC-SHA256 signature");
+  }
+};
 
 const userServiceUrl = process.env.USER_SERVICE_URL || "http://localhost:8001";
 const productServiceUrl = process.env.PRODUCT_SERVICE_URL || "http://localhost:8002";
@@ -23,10 +65,20 @@ const clearUserCart = async (token, userId) => {
       body: JSON.stringify({ userId }),
     });
     if (!response.ok) {
-      console.warn("Clear cart returned status:", response.status);
+      console.warn(`[Cart] Clear cart failed with status ${response.status} for userId=${userId}`);
+      return {
+        success: false,
+        status: response.status,
+        message: `Failed to clear user cart (status ${response.status})`,
+      };
     }
+    return { success: true, message: "Cart cleared successfully" };
   } catch (err) {
-    console.error("Failed to clear user cart:", err.message);
+    console.error(`[Cart] Failed to clear user cart for userId=${userId}:`, err.message);
+    return {
+      success: false,
+      message: err.message || "Failed to clear user cart",
+    };
   }
 };
 
@@ -36,7 +88,7 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 
 const placedOrderCOD = async (req, res) => {
-  const { userId, items, address, amount } = req.body;
+  const { userId, items, address, amount, hmacSignature } = req.body;
   const orderData = {
     userId,
     items,
@@ -44,19 +96,36 @@ const placedOrderCOD = async (req, res) => {
     amount,
   };
   try {
+    verifyHmacSha256({ items, address, amount }, hmacSignature);
     const newOrder = new orderModel(orderData);
     await newOrder.save();
-    await clearUserCart(extractToken(req), userId);
-    res.json({ success: true, message: "Order placed successfully", orderId: newOrder._id });
+    console.log(`[COD] Order placed: orderId=${newOrder._id} userId=${userId} amount=${amount}`);
+    const cartResult = await clearUserCart(extractToken(req), userId);
+    res.status(200).json({
+      success: true,
+      message: "Order placed successfully",
+      orderId: newOrder._id,
+      cartCleared: cartResult.success,
+      ...(!cartResult.success && {
+        warning: cartResult.message,
+        ...(cartResult.status && { cartClearStatus: cartResult.status }),
+      }),
+    });
   } catch (error) {
-    console.log(error);
-    res.status(500).json({ success: false, message: error.message || "Internal server error" });
+    console.error("[COD] Order error:", error.message);
+    const isTampered =
+      error.message.includes("tampering") || error.message.includes("HMAC");
+    res.status(isTampered ? 400 : 500).json({
+      success: false,
+      message: error.message || "Internal server error",
+    });
   }
 };
 
 const placedOrderStripe = async (req, res) => {
   const payload = req.body.orderData || req.body;
   const { items, address, amount, origin } = payload;
+  const hmacSignature = req.body.hmacSignature || payload.hmacSignature;
   const { userId } = req.body;
   const orderData = {
     userId,
@@ -67,6 +136,7 @@ const placedOrderStripe = async (req, res) => {
     paymentMethod: "stripe",
   };
   try {
+    verifyHmacSha256({ items, address, amount }, hmacSignature);
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, message: "Order items are required" });
     }
@@ -99,11 +169,19 @@ const placedOrderStripe = async (req, res) => {
       cancel_url: `${effectiveOrigin}/verify?success=false&orderId=${newOrder._id}`,
       line_items: line_items,
       mode: "payment",
+      client_reference_id: String(newOrder._id),
+      metadata: {
+        orderId: String(newOrder._id),
+        userId: String(userId),
+      },
     });
-    res.json({ success: true, session_url: session.url });
+    console.log(`[Stripe] Checkout session created: sessionId=${session.id} orderId=${newOrder._id} userId=${userId} amount=${amount}`);
+    res.status(200).json({ success: true, session_url: session.url });
   } catch (error) {
-    console.log("Stripe order error:", error);
-    res.status(500).json({
+    console.error("[Stripe] Order error:", error.message);
+    const isTampered =
+      error.message.includes("tampering") || error.message.includes("HMAC");
+    res.status(isTampered ? 400 : 500).json({
       success: false,
       message: error.message || "Stripe payment initiation failed",
     });
@@ -128,7 +206,7 @@ const listOrder = async (req, res) => {
   try {
     const list = await orderModel.find({});
     if (req.userRole !== "seller") {
-      return res.json({ success: true, orders: list });
+      return res.status(200).json({ success: true, orders: list });
     }
 
     const token =
@@ -153,10 +231,10 @@ const listOrder = async (req, res) => {
       }
     }
 
-    res.json({ success: true, orders: sellerOrders });
+    res.status(200).json({ success: true, orders: sellerOrders });
   } catch (error) {
     console.log(error.message);
-    res.json({ success: false, message: "Server Error" });
+    res.status(500).json({ success: false, message: "Server Error" });
   }
 };
 
@@ -164,10 +242,10 @@ const userOrder = async (req, res) => {
   const { userId } = req.body;
   try {
     const list = await orderModel.find({ userId });
-    res.json({ success: true, data: list });
+    res.status(200).json({ success: true, data: list });
   } catch (error) {
     console.log(error);
-    res.json({ success: false, message: "Server Error" });
+    res.status(500).json({ success: false, message: "Server Error" });
   }
 }
 
@@ -175,11 +253,11 @@ const updateStatus = async (req, res) => {
   const { orderId, status } = req.body;
   try {
     if (!orderId) {
-      return res.json({ success: false, message: "Order ID is required" });
+      return res.status(400).json({ success: false, message: "Order ID is required" });
     }
     const existingOrder = await orderModel.findById(orderId);
     if (!existingOrder) {
-      return res.json({ success: false, message: "Order not found" });
+      return res.status(404).json({ success: false, message: "Order not found" });
     }
 
     if (req.userRole === "seller") {
@@ -195,6 +273,7 @@ const updateStatus = async (req, res) => {
           (item.sellerId && String(item.sellerId) === String(req.userId))
       );
       if (!hasSellerItem) {
+        console.warn(`[Order] Seller access denied: userId=${req.userId} orderId=${orderId}`);
         return res.status(403).json({
           success: false,
           message: "Access denied. You can only update orders containing your products.",
@@ -207,10 +286,11 @@ const updateStatus = async (req, res) => {
       { status: status },
       { new: true }
     );
-    res.json({ success: true, message: "Status updated successfully", order: updated });
+    console.log(`[Order] Status updated: orderId=${orderId} status=${status}`);
+    res.status(200).json({ success: true, message: "Status updated successfully", order: updated });
   } catch (error) {
-    console.log("updateStatus error:", error);
-    res.json({ success: false, message: error.message || "Server Error" });
+    console.error("[Order] updateStatus error:", error);
+    res.status(500).json({ success: false, message: error.message || "Server Error" });
   }
 };
 
@@ -219,15 +299,66 @@ const verifyOrder = async (req, res) => {
   try {
     if (success === "true" || success === true) {
       await orderModel.findByIdAndUpdate(orderId, { payment: true });
-      await clearUserCart(extractToken(req), userId);
-      return res.json({ success: true, message: "Payment verified" });
+      const cartResult = await clearUserCart(extractToken(req), userId);
+      console.log(`[Order] Payment verified: orderId=${orderId} userId=${userId}`);
+      return res.status(200).json({
+        success: true,
+        message: "Payment verified",
+        cartCleared: cartResult.success,
+        ...(!cartResult.success && {
+          warning: cartResult.message,
+          ...(cartResult.status && { cartClearStatus: cartResult.status }),
+        }),
+      });
     } else {
       await orderModel.findByIdAndDelete(orderId);
-      return res.json({ success: false, message: "Payment cancelled or failed" });
+      console.log(`[Order] Unpaid order deleted after cancellation/failure: orderId=${orderId}`);
+      return res.status(400).json({ success: false, message: "Payment cancelled or failed" });
     }
   } catch (error) {
-    console.log(error);
+    console.error("[Order] verifyOrder error:", error);
     res.status(500).json({ success: false, message: "Server Error" });
   }
 };
-module.exports = { placedOrderCOD, placedOrderStripe, listOrder, userOrder, updateStatus, verifyOrder };
+const stripeWebhook = async (req, res) => {
+  const sig = req.headers["stripe-signature"];
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+
+  if (!webhookSecret) {
+    console.error("STRIPE_WEBHOOK_SECRET is not configured");
+    return res.status(500).json({ success: false, message: "Webhook secret not configured" });
+  }
+
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
+    console.log(`[Stripe Webhook] Event verified: type=${event.type} id=${event.id}`);
+  } catch (err) {
+    console.error("[Stripe Webhook] Signature verification failed:", err.message);
+    return res.status(400).send(`Webhook Error: ${err.message}`);
+  }
+
+  try {
+    if (
+      event.type === "checkout.session.completed" ||
+      event.type === "checkout.session.async_payment_succeeded"
+    ) {
+      const session = event.data.object;
+      const orderId = session.metadata?.orderId || session.client_reference_id;
+
+      if (orderId && session.payment_status === "paid") {
+        await orderModel.findByIdAndUpdate(orderId, { payment: true });
+        console.log(`[Stripe Webhook] Payment marked paid: orderId=${orderId} sessionId=${session.id}`);
+      } else {
+        console.warn(`[Stripe Webhook] Skipped payment update: orderId=${orderId || "missing"} payment_status=${session.payment_status}`);
+      }
+    }
+
+    res.status(200).json({ received: true });
+  } catch (error) {
+    console.error("[Stripe Webhook] Processing error:", error);
+    res.status(500).json({ success: false, message: "Webhook processing failed" });
+  }
+};
+
+module.exports = { placedOrderCOD, placedOrderStripe, listOrder, userOrder, updateStatus, verifyOrder, stripeWebhook };

@@ -1,5 +1,5 @@
 const express=require("express");
-const {placedOrderCOD,placedOrderStripe,listOrder,userOrder,updateStatus,verifyOrder}=require("../controller/order.controller");
+const {placedOrderCOD,placedOrderStripe,listOrder,userOrder,updateStatus,verifyOrder,stripeWebhook}=require("../controller/order.controller");
 const userMiddleware=require("../middleware/user.middleware");
 const adminMiddleware=require("../middleware/admin.middleware")
 
@@ -17,5 +17,6 @@ orderRouter.get("/userorder",userMiddleware,userOrder);
 orderRouter.put("/updatestatus", adminMiddleware, updateStatus);
 orderRouter.post("/updatestatus", adminMiddleware, updateStatus);
 orderRouter.post("/verifyorder", userMiddleware, verifyOrder);
+orderRouter.post("/webhook", stripeWebhook);
 
 module.exports=orderRouter;

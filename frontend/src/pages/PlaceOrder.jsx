@@ -3,6 +3,44 @@ import { toast } from "react-toastify";
 import { ShopContext } from "../contextStore/ShopContext";
 import axios from "axios";
 
+const HMAC_SECRET = import.meta.env.VITE_HMAC_SECRET || "clotheonl-cod-hmac-secret";
+
+const canonicalStringify = (value) => {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return "[" + value.map(canonicalStringify).join(",") + "]";
+  }
+  const keys = Object.keys(value).sort();
+  return (
+    "{" +
+    keys
+      .map((k) => JSON.stringify(k) + ":" + canonicalStringify(value[k]))
+      .join(",") +
+    "}"
+  );
+};
+
+const generateHmacSha256 = async (payload) => {
+  const encoder = new TextEncoder();
+  const key = await window.crypto.subtle.importKey(
+    "raw",
+    encoder.encode(HMAC_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await window.crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(canonicalStringify(payload))
+  );
+  return Array.from(new Uint8Array(signature))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+};
+
 function PlaceOrder() {
   const { getAmount, navigate, url, token, cartItems, products, setCartItems, currency } =
     useContext(ShopContext);
@@ -70,9 +108,10 @@ function PlaceOrder() {
           address,
           amount: subtotal + 50,
         };
+        const hmacSignature = await generateHmacSha256(orderData);
         const response = await axios.post(
           `${url}/api/order/placeordercod`,
-          orderData,
+          { ...orderData, hmacSignature },
           { headers: { token } }
         );
         if (response.data.success) {
@@ -83,15 +122,19 @@ function PlaceOrder() {
           toast.error(response.data.message || "Failed to place order");
         }
       } else if (method === "stripe") {
-        const orderData = {
+        const signedPayload = {
           items: orderItems,
           address,
           amount: subtotal + 50,
+        };
+        const hmacSignature = await generateHmacSha256(signedPayload);
+        const orderData = {
+          ...signedPayload,
           origin: window.location.origin,
         };
         const response = await axios.post(
           `${url}/api/order/placeorderstripe`,
-          { orderData },
+          { orderData, hmacSignature },
           { headers: { token } }
         );
         if (response.data.success && response.data.session_url) {
